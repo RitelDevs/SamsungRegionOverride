@@ -183,7 +183,7 @@ fun TargetAppPickerDialog(
                 }
 
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 400.dp),
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 400.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

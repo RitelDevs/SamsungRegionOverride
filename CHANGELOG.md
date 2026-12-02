@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Record each requested layer’s confirmed, skipped or uncertain result. A wholly unsuccessful
+  single-layer operation reports an error. A missing display-name confirmation keeps Restore available.
+- Capture originals for each new session and coordinate physical-SIM ownership across participating
+  installations and Android users. Complete active sessions before removing the owning app or its data.
+- App country requires compatible Android 12+ firmware. The confirmation explains that ordinary
+  Restore clears the subscription’s entire transient CarrierConfig test bundle.
+- Identify each notification’s SIM and show recovery reminders for uncertain writes. On Android 16+
+  the system may promote an ongoing notification to a status-bar chip.
+- Restore now observes IMS registration and voice capability for a full bounded window and requires
+  stable final samples. It explicitly leaves incoming/outgoing calls unverified, even when IMS reports
+  healthy. No automatic SIM disable/enable was added.
+- Verify the restored operator numeric, retain recovery state on unconfirmed Country reloads, and
+  prevent a Country refresh while a known fake Network identity remains live.
+- Serialize mutations and refresh SIM identity before snapshotting. Preserve pending state on malformed
+  operation replies and interrupted writes. New disguises require a readable card fingerprint. Unverified
+  legacy records can be forgotten individually once the original SIM has been independently recovered.
+- Restrict notification-triggered Restore to a private component. Reject invalid target-app cleanup
+  modes and packages, use the caller's Android user, and stop on command failures.
+- Harden permission-handshake shutdown and instrumentation output encoding.
+
 ## 4.0.1 - 2026-09-10
 
 - Removed automatic UICC disable/enable during Restore. Losing the privileged process can no longer

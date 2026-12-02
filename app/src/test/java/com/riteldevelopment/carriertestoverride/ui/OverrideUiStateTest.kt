@@ -1,5 +1,9 @@
 package com.riteldevelopment.carriertestoverride.ui
 
+import android.telephony.TelephonyManager
+import com.riteldevelopment.carriertestoverride.data.LayerSelection
+import com.riteldevelopment.carriertestoverride.data.OverrideStore
+import com.riteldevelopment.carriertestoverride.data.SimInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -120,5 +124,30 @@ class OverrideUiStateTest {
 
         assertEquals("Error on SIM 1", english)
         assertEquals("SIM 1 meldet einen Fehler", german)
+    }
+
+    @Test
+    fun onlyVerifiedCardsAndSupportedLayersEnablePrivilegedActions() {
+        val sim = SimInfo(0, 7, TelephonyManager.SIM_STATE_READY, "46001", "Carrier", "cn",
+            OverrideStore.Flags(false, false), OverrideStore.Snapshot(null, null, null, null, -1),
+            cardFingerprint = "verified-card")
+        val ready = OverrideUiState(sims = listOf(sim), selectedSubId = 7, device = DeviceInfo("", "", 36, "test"))
+        assertTrue(ready.canApply)
+        assertTrue(ready.canClearAll)
+        val unverified = ready.copy(sims = listOf(sim.copy(cardFingerprint = null)))
+        assertFalse(unverified.canApply)
+        assertFalse(unverified.canClearAll)
+        assertFalse(unverified.canRestore)
+        assertFalse(ready.copy(layers = LayerSelection(false, false, false)).canApply)
+        assertFalse(ready.copy(mccMnc = "123").canApply)
+        assertFalse(ready.copy(countryIso = "g").canApply)
+        val oldPlatform = ready.copy(device = DeviceInfo("", "", 30, "test"))
+        assertFalse(oldPlatform.canApply)
+        assertFalse(oldPlatform.canClearAll)
+        assertTrue(oldPlatform.copy(layers = LayerSelection(true, false, false)).canApply)
+        val pending = ready.copy(sims = listOf(sim.copy(flags = OverrideStore.Flags(false, false, simPending = true))))
+        assertFalse(pending.canApply)
+        assertTrue(pending.canRestore)
+        assertFalse(pending.canClearAll)
     }
 }

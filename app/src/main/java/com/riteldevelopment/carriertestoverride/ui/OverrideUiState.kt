@@ -1,10 +1,14 @@
 package com.riteldevelopment.carriertestoverride.ui
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.LayerSelection
+import com.riteldevelopment.carriertestoverride.data.RegionTarget
+import com.riteldevelopment.carriertestoverride.data.OperationKind
+import com.riteldevelopment.carriertestoverride.data.OperationOutcome
 import com.riteldevelopment.carriertestoverride.data.OverrideRepository
 import com.riteldevelopment.carriertestoverride.data.ShizukuStatus
 import com.riteldevelopment.carriertestoverride.data.SimInfo
@@ -13,6 +17,35 @@ import com.riteldevelopment.carriertestoverride.data.WipeMode
 
 /** How a result should read: this drives colour and iconography, never the copy itself. */
 enum class ResultTone { IDLE, SUCCESS, PARTIAL, ERROR }
+
+/** A restored identity and an IMS registration do not establish that calls work. */
+internal fun OperationOutcome.resultTone(): ResultTone = when {
+    receipt != null && receipt.succeededCount() < receipt.requestedCount() ->
+        if (receipt.succeededCount() == 0) ResultTone.ERROR else ResultTone.PARTIAL
+    kind == OperationKind.RESTORE && receipt?.requestedCount() == 0 ->
+        if (receipt.displayNameRestored) ResultTone.SUCCESS else ResultTone.ERROR
+    kind == OperationKind.RESTORE && receipt?.displayNameRestored == false -> ResultTone.PARTIAL
+    isError -> ResultTone.ERROR
+    kind == OperationKind.RESTORE || diagnosticFailure() == DiagnosticFailure.IMS -> ResultTone.PARTIAL
+    else -> ResultTone.SUCCESS
+}
+
+@StringRes
+internal fun OperationOutcome.resultHeadlineRes(): Int = when {
+    simLayerFailed && countryLayerFailed -> R.string.result_operation_failed
+    countryLayerFailed -> R.string.result_country_layer_failed
+    simLayerFailed -> R.string.result_network_layer_failed
+    kind == OperationKind.RESTORE && receipt?.displayNameRestored == false -> R.string.saved_label_pending
+    isError -> R.string.result_operation_failed
+    kind == OperationKind.RESTORE && receipt?.requestedCount() == 0 -> R.string.result_label_restored
+    kind == OperationKind.RESTORE && diagnosticIms() != DiagnosticIms.REGISTERED -> R.string.result_restore_unconfirmed
+    diagnosticIms() == DiagnosticIms.UNREGISTERED -> R.string.result_disguise_ims_unregistered
+    kind == OperationKind.APPLY && diagnosticIms() == DiagnosticIms.UNCONFIRMED -> R.string.result_disguise_ims_unconfirmed
+    kind == OperationKind.RESTORE -> R.string.result_restore_voice_unverified
+    kind == OperationKind.APPLY -> R.string.result_disguise_active
+    kind == OperationKind.REFRESH_APPS -> R.string.result_apps_refreshed
+    else -> R.string.result_all_carrier_config_cleared
+}
 
 /**
  * The text shown in the result panel. [detail] is the multi-line report produced by the privileged
@@ -87,13 +120,17 @@ sealed interface LocalizedText {
 /** A modal request that needs an explicit user decision. */
 sealed interface DialogRequest {
     /** This tool has no record of an override on this SIM, but the user asked to restore anyway. */
-    data class RestoreWithoutMarkers(val sim: SimInfo) : DialogRequest
+    data class RestoreWithoutMarkers(val sim: SimInfo, val layers: LayerSelection) : DialogRequest
+
+    data class ApplyCountry(val sim: SimInfo, val target: RegionTarget, val layers: LayerSelection, val presetId: String?) : DialogRequest
+    data class RestoreCountry(val sim: SimInfo, val restoreNetwork: Boolean) : DialogRequest
+    data class ForgetLegacy(val sim: SimInfo) : DialogRequest
 
     /** Wipes persistent CarrierConfig overrides too, including other tools'. */
     data class ConfirmClearAll(val sim: SimInfo) : DialogRequest
 
     /** Erasing an app's data signs the user out of it, so it is never one tap away. */
-    data class ConfirmWipeData(val apps: List<TargetApp>) : DialogRequest
+    data class ConfirmWipeData(val apps: List<TargetApp>, val relaunch: Boolean) : DialogRequest
 
     /**
      * Choosing which apps apply, restore and the panel act on.
@@ -178,6 +215,9 @@ data class OverrideUiState(
      * resume-driven prompt would never fire on the run that needed it.
      */
     val notificationPromptDue: Boolean = false,
+    val notice: LocalizedText? = null,
+    val resultRevision: Long = 0,
+    val verifyingSim: Boolean = false,
     val busy: BusyState? = null,
     val result: ResultState = ResultState.Initial,
     val dialog: DialogRequest? = null,
@@ -205,7 +245,9 @@ data class OverrideUiState(
                     .map { QuickPick(it, recent = false) }
         }
 
-    val isBusy: Boolean get() = busy != null
+    val isBusy: Boolean get() = busy != null || verifyingSim
+
+    val supportsCountry get() = device.apiLevel >= Build.VERSION_CODES.S
 
     /**
      * The SIM identity layer rewrites IccRecords, which only exist once the SIM is fully loaded — so
@@ -217,11 +259,17 @@ data class OverrideUiState(
      * whenever that switch is off.
      */
     val canApply: Boolean
-        get() = !isBusy && selectedSim != null &&
-            selectedSim?.flags?.uncertain != true &&
-            (!layers.simIdentity || selectedSim?.isReady == true)
+        get() {
+            val sim = selectedSim ?: return false
+            if (isBusy || simScanError != null || sim.cardFingerprint == null || sim.needsVerification || sim.flags.uncertain || layers.none) return false
+            if (layers.simIdentity && (!sim.isReady || !isValidMccMnc(mccMnc))) return false
+            if (layers.appCountry && (!supportsCountry || sim.simLayerLive || !countryIso.matches(Regex("[a-z]{2}")))) return false
+            return !(layers.simIdentity || layers.appCountry && layers.carrierNameOverride) || carrierName.isNotBlank()
+        }
 
-    val canRestore: Boolean get() = !isBusy && selectedSim != null
+    val canRestore: Boolean get() = !isBusy && simScanError == null && selectedSim?.cardFingerprint != null && selectedSim?.needsVerification == false &&
+        (selectedSim?.flags?.any == true || !layers.none)
 
-    val canClearAll: Boolean get() = !isBusy && selectedSim != null
+    val canClearAll: Boolean get() = supportsCountry && !isBusy && simScanError == null &&
+        selectedSim?.cardFingerprint != null && selectedSim?.needsVerification == false && selectedSim?.simLayerLive == false
 }

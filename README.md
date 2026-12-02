@@ -12,6 +12,9 @@ restore are recommended.
 
 [Download the latest signed APK](https://github.com/Ritel-T/SamsungRegionOverride/releases/latest)
 
+This guide follows the current source tree. For the behavior of an installed APK, match its version
+to its release notes. [Changelog](CHANGELOG.md)
+
 > **Upgrading from 3.x:** version 4 uses the new Android package id `com.ritelt.regionoverride`, so it
 > installs beside version 3 instead of replacing it. End every version 3 disguise before uninstalling
 > the old app. Saved restore data and the Shizuku grant do not move between package ids.
@@ -35,7 +38,7 @@ restore are recommended.
 - **Change only what the target app needs.** App country and SIM operator are independent layers.
 - **Easy to undo.** The main action becomes **End & restore** while a disguise is live, and an ongoing
   notification provides **Restore now** from anywhere.
-- **Made for dual SIM.** The data SIM is clearly marked, because that is the SIM region most apps read.
+- **Made for dual SIM.** On Android 11 and later, the selector marks the active data subscription when Android reports one. On Android 10 it uses the configured default. Each target app chooses which subscription to read.
 - **Refresh target apps in one tap.** Convenient controls restart a target app so it can re-read and
   apply the selected region; clearing its cache or data remains optional.
 - **Private diagnostics.** A compact report can be copied or shared without exporting raw logcat, SIM
@@ -87,6 +90,11 @@ away without crowding the main workflow.
 Turning a layer switch off only affects the next apply; it does not clear the current override. Once a
 layer is live, tap the Restore button to clear it.
 
+**Before using App country**, check whether another tool manages CarrierConfig on this SIM. An ordinary
+Country restore clears every transient CarrierConfig test override on that subscription, including other
+tools’ values. Android exposes the merged effective configuration, so the app cannot reconstruct those
+other overrides. The advanced **Clear all** action also clears persistent test overrides.
+
 ## Which layer should I use?
 
 | Layer | Useful for | What changes | Main trade-off |
@@ -101,9 +109,10 @@ CSC, GPS, app version, server-side experiments and cached data can also take par
 
 ## Restore from anywhere
 
-When a disguise is live, a compact flag chip keeps the current region visible in the status bar. The
-ongoing notification shows the real and disguised identities and keeps a direct Restore action available
-outside the app.
+With notifications enabled, each affected SIM has its own reminder and Restore action. Tap the reminder
+to open that SIM. A confirmed disguise shows the real and disguised identities. An interrupted write
+shows a recovery reminder. On Android 16 and later, the system can promote the notification to a flag
+chip when Live Updates are enabled for the app.
 
 <p align="center">
   <img src="docs/images/live-status-chip.png" width="420"
@@ -120,7 +129,7 @@ reminder and shortcut simply remain hidden.
 
 ## Requirements and tested scope
 
-- Android 10 (API 29) or newer.
+- Android 10 (API 29) or newer for SIM operator. App country and advanced CarrierConfig clearing require Android 12 (API 31) or newer and compatible firmware.
 - Shizuku 13+ running as shell or root and authorized for this app. Root is not required.
 - An active SIM or eSIM; the selected SIM must be `READY` when using the SIM operator layer.
 - Recent Samsung firmware is the supported focus. Other Samsung and non-Samsung implementations have not
@@ -141,8 +150,10 @@ The editable default list contains:
 
 With **Open it afterwards** enabled, the shortcut in each card stops and reopens that target app in one
 tap. **Keep** preserves storage, **Cache** requests a cache clear, and **Data** removes all local app data.
-Clearing data signs you out and can delete downloads, drafts and settings. If cache clearing is
-unsupported or times out, the result card shows what actually happened.
+The data-clear confirmation shows the package name so you can distinguish apps with the same label.
+Clearing data signs you out and can delete downloads, drafts and settings. On the affected Galaxy S25
+Ultra Android 16 firmware, the app directs you to Settings to clear the cache. On other firmware, a
+timeout leaves the clear unconfirmed and skips the relaunch.
 
 ## Calls, IMS and recovery
 
@@ -158,9 +169,11 @@ The reproduced failure on the reference phone was:
 4. restoring the real identity before a controlled UICC cycle recovered IMS in that historical test.
 
 The app therefore applies App country before SIM operator and restores SIM operator before App country.
-Restore restores the captured display name and observes IMS for up to 15 seconds without disabling or
-cycling the SIM/UICC. An unregistered or unavailable IMS reading means recovery is unconfirmed, even if
-the overrides were cleared. Check the SIM and mobile service in Android Settings; if needed, re-enable
+When the session changed the subscription display name, Restore checks that its saved name and source
+are back. It samples IMS registration and voice capability for 15 seconds. A missed reading resets the
+count of consecutive healthy samples. Three healthy final samples confirm the observation. An interrupted
+observation leaves recovery unconfirmed. To verify calls,
+test an incoming and outgoing call with two-way audio. Check mobile service in Android Settings; if needed, re-enable
 the SIM there after restoring the real identity. Version 4.0.0 could leave UICC disabled persistently:
 reboot alone does not re-enable it. The current recovery flow does not fix every IMS registration issue.
 
@@ -180,15 +193,16 @@ The implementation is designed to leave a reliable restore path for every change
 - **SIM operator:** resolves Samsung's runtime `ITelephony.setCarrierTestOverride` signature and invokes
   it through a Shizuku UserService running with shell identity. No Binder transaction number is fixed in
   the source.
-- **App country:** invokes `CarrierConfigManager.overrideConfig` from a short-lived instrumentation under
-  the app package identity after adopting only the required shell phone-state permissions. Android 17
-  uses a completed UiAutomation handshake to avoid the platform's connecting/finish race.
+- **App country:** the shell host delegates `READ_PHONE_STATE` and `MODIFY_PHONE_STATE` to the active
+  instrumentation. The instrumentation checks the grant before calling `CarrierConfigManager.overrideConfig`
+  under the app package identity. Android 17 uses this same delegation path.
 - **Ordering:** when both layers are selected, Country completes its reload before Network is written.
   Restore reverses that order so the real operator is back before any country reload can reconnect IMS.
-- **Recovery state:** real MCC/MNC, operator name, country ISO and subscription display name are captured
-  before the first write. A synchronous pending journal lets the app resume recovery after an interrupted
-  process.
-- **SIM safety:** snapshots are bound to a one-way card fingerprint when the firmware exposes one. The
+- **Recovery state:** before a session’s first write the app captures the originals needed for that
+  session. A legacy Country record with no saved ISO skips the original-country cache warmup. A
+  synchronous journal records which writes may need undoing. Each layer reports whether it
+  succeeded, was skipped, or may have taken effect. Restore keeps the last category available for retry.
+- **SIM safety:** new disguises require a readable one-way card fingerprint to bind recovery snapshots. The
   raw ICCID never leaves the shell service, and a reused subscription id cannot silently restore another
   card's values.
 
@@ -241,6 +255,11 @@ Do not run it on a device with an active or pending disguise.
 - Some applications continue to use account, IP or cached region after both layers change.
 - Firmware that hides the card identifier cannot bind new snapshots to a verified card identity; the UI
   explains the conservative reset path if identity availability later changes.
+- Keep the original installation and its app storage until Restore completes. Uninstalling it or clearing
+  its storage can destroy the only saved originals. Recover an old SIM independently before forgetting
+  its unverified record. A device-wide session guard coordinates participating builds across installations
+  and profiles. Losing the owning installation’s recovery token can also block a new session after
+  reinstalling. Older releases and unrelated tools can still change the same telephony settings.
 - The app changes local framework test overrides. It does not grant carrier entitlements, paid content or
   network access.
 

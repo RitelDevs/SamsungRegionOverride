@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.annotation.StringRes
-import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.TargetApps
 import kotlinx.coroutines.CoroutineDispatcher
@@ -63,12 +62,12 @@ class TargetAppRepository(
 
     /** Packages shown in the manual refresh panel: the user's choice, or built-in defaults if unset. */
     fun selectedPackages(): List<String> =
-        store.targetPackages() ?: TargetApps.defaultPackages().toList()
+        (store.targetPackages() ?: TargetApps.defaultPackages().toList()).filterNot(TargetApps::isRecoveryApp)
 
     /** True while the built-in defaults are in force, so the UI can offer "reset" only when it means something. */
     fun usingDefaults(): Boolean = store.targetPackages() == null
 
-    fun select(packages: List<String>) = store.setTargetPackages(packages)
+    fun select(packages: List<String>) = store.setTargetPackages(packages.filterNot(TargetApps::isRecoveryApp))
 
     fun resetToDefaults() = store.clearTargetPackages()
 
@@ -100,7 +99,7 @@ class TargetAppRepository(
 
         val found = LinkedHashMap<String, TargetApp>()
         launchable.forEach { info ->
-            if (info.packageName == BuildConfig.APPLICATION_ID) return@forEach
+            if (TargetApps.isRecoveryApp(info.packageName)) return@forEach
             found[info.packageName] = TargetApp(
                 packageName = info.packageName,
                 label = label(info.packageName, info),

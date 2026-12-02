@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">فتحة فارغة</string>
     <string name="no_subscription">لم يتم العثور على اشتراك. أدخل شريحة SIM أو فعّل eSIM، ثم أعد الفحص.</string>
-    <string name="not_data_sim">تقرأ التطبيقات شريحة SIM التي تحمل بيانات الجوال. وهي %1$s، لذا فإن التمويه على %2$s سيُطبَّق لكنه سيظل غير مرئي لها.</string>
+    <string name="not_data_sim">يحدد Android الشريحة %1$s كشريحة البيانات. قد تتجاهل التطبيقات التي تستخدم هذا الاشتراك التغييرات على %2$s.</string>
     <string name="sim_state_ready">جاهزة</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -155,7 +155,7 @@
     <string name="error_shizuku_not_granted">لم يُمنح إذن Shizuku. لم يتغير شيء.</string>
     <string name="error_sim_changed">ينتمي subId هذا الآن إلى شريحة SIM مختلفة. لم تُكتب اللقطة القديمة على الشريحة الجديدة.</string>
     <string name="error_sim_identity_unavailable">تعذر التحقق من بصمة SIM. أعد التشغيل أو أعد إدخال الشريحة الأصلية قبل استخدام بيانات الاستعادة المحفوظة.</string>
-    <string name="error_sim_identity_unbound">لم تتوفر بصمة SIM عند التقاط هذه اللقطة، لذلك لا يمكن الوثوق تلقائيًا بشريحة أصبحت قابلة للقراءة الآن. أعد التشغيل لمسح التجاوزات الأساسية، ثم امسح مساحة تخزين هذا التطبيق قبل جلسة جديدة.</string>
+    <string name="error_sim_identity_unbound">تعذّر التحقق من الشريحة الأصلية لهذا السجل. استعدها بشكل مستقل قبل حذف السجل.</string>
     <string name="error_real_sim_identity_unavailable">تعذر حفظ MCC/MNC الحقيقي للشريحة، لذلك لم تُطبق طبقة الشبكة. انتظر حتى يكتمل تحميل SIM أو أعد التشغيل.</string>
 
     <string name="notification_unknown_region">منطقة غير معروفة</string>
@@ -171,4 +171,26 @@
     <string name="action_report_issue">الإبلاغ عن مشكلة</string>
     <string name="diagnostic_title">معلومات التشخيص</string>
     <string name="error_open_github">تعذر فتح GitHub: %1$s</string>
+    <string name="result_restore_voice_unverified">تمت استعادة الهوية؛ اختبر المكالمات الواردة والصادرة</string>
+    <string name="error_restore_network_before_country">استعد هوية الشبكة قبل تغيير بلد التطبيقات. قد تؤدي إعادة تحميل إعدادات المشغّل أثناء تمويه هوية الشبكة إلى تعطيل المكالمات.</string>
+    <string name="dialog_apply_country_title">هل تريد تطبيق بلد التطبيق على %1$s؟</string>
+    <string name="dialog_apply_country_body">تؤدي استعادة بلد التطبيق إلى مسح جميع قيم اختبار CarrierConfig المؤقتة على %1$s، بما فيها القيم التي ضبطتها أدوات أخرى.</string>
+    <string name="country_api_requirement">يتطلب بلد التطبيق Android 12 أو إصدارًا أحدث.</string>
+    <string name="verify_sim">التحقق من شريحة SIM</string>
+    <string name="unverified_sim">تحقّق من هذه الشريحة قبل استخدام هويتها المحفوظة.</string>
+    <string name="notification_check_sim">مراجعة الإعدادات المحفوظة للشريحة %1$s</string>
+    <string name="operation_in_progress">تجري عملية أخرى الآن. حاول مجددًا بعد انتهائها.</string>
+    <string name="wrong_card_session">الإعداد المحفوظ يخص شريحة SIM أخرى.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">هل تريد استعادة بلد التطبيق على %1$s؟</string>
+    <string name="forget_legacy">نسيان سجل الاستعادة القديم</string>
+    <string name="forget_legacy_body">تابع فقط بعد استعادة الشريحة الأصلية بشكل مستقل. سيُحذف سجل الاستعادة غير المتحقق منه للشريحة %1$s. ستُحفظ سجلات الشرائح الأخرى.</string>
+    <string name="saved_label_pending">ما زال اسم العرض الأصلي للشريحة بحاجة إلى استعادة.</string>
+    <string name="action_apply">تطبيق</string>
+    <string name="result_show">عرض النتيجة</string>
+    <string name="error_restore_pending_first">لم تُؤكَّد عملية كتابة سابقة على هذه الشريحة. استعد الإعدادات أولًا.</string>
+    <string name="error_original_country_unavailable">تعذّر تحديد البلد الأصلي. انتظر حتى يكتمل تحميل الشريحة ثم أعد المحاولة.</string>
+    <string name="error_original_display_name_unavailable">تعذّر حفظ اسم الشريحة ومصدره. أوقف تجاوز اسم مشغّل الشبكة أو أعد المحاولة.</string>
+    <string name="result_label_restored">تمت استعادة اسم عرض الشريحة</string>
+    <string name="result_disguise_ims_unconfirmed">التمويه مفعّل · حالة IMS غير مؤكدة</string>
 </resources>

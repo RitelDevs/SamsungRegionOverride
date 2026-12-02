@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Boş yuva</string>
     <string name="no_subscription">Abonelik bulunamadı. Bir SIM takın veya eSIM\'i etkinleştirin, ardından yeniden tarayın.</string>
-    <string name="not_data_sim">Uygulamalar mobil veriyi taşıyan SIM\'i okur. Bu %1$s, dolayısıyla %2$s üzerindeki kılık uygulanır ama onlara görünmez kalır.</string>
+    <string name="not_data_sim">Android, %1$s kartını veri SIM kartı olarak gösteriyor. Bu aboneliği kullanan uygulamalar %2$s üzerindeki değişiklikleri dikkate almayabilir.</string>
     <string name="sim_state_ready">HAZIR</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -151,7 +151,7 @@
     <string name="error_shizuku_not_granted">Shizuku izni verilmedi. Hiçbir şey değiştirilmedi.</string>
     <string name="error_sim_changed">Bu subId artık farklı bir SIM\'e ait. Eski anlık görüntüsü yeni karta yazılmadı.</string>
     <string name="error_sim_identity_unavailable">SIM parmak izi doğrulanamadı. Kayıtlı geri yükleme verilerini kullanmadan önce yeniden başlatın veya asıl SIM\'i yeniden takın.</string>
-    <string name="error_sim_identity_unbound">Bu anlık görüntü alınırken SIM parmak izi yoktu; bu nedenle yeni okunabilen bir karta otomatik olarak güvenilemez. Temel geçersiz kılmaları temizlemek için yeniden başlatın, ardından yeni oturumdan önce bu uygulamanın depolama alanını temizleyin.</string>
+    <string name="error_sim_identity_unbound">Bu kaydın asıl SIM kartı doğrulanamadı. Kaydı silmeden önce asıl SIM kartı başka bir yolla kurtarın.</string>
     <string name="error_real_sim_identity_unavailable">SIM\'in gerçek MCC/MNC değeri kaydedilemediği için Ağ katmanı uygulanmadı. SIM\'in yüklenmesini bekleyin veya yeniden başlatın.</string>
 
     <string name="notification_unknown_region">bilinmeyen bir bölge</string>
@@ -167,4 +167,26 @@
     <string name="action_report_issue">Sorun bildir</string>
     <string name="diagnostic_title">Tanılama</string>
     <string name="error_open_github">GitHub açılamadı: %1$s</string>
+    <string name="result_restore_voice_unverified">Kimlik geri yüklendi; gelen ve giden aramaları deneyin</string>
+    <string name="error_restore_network_before_country">Uygulama ülkesini değiştirmeden önce ağ kimliğini geri yükleyin. Ağ kimliği maskeliyken operatör yapılandırmasını yeniden yüklemek aramaları kesintiye uğratabilir.</string>
+    <string name="dialog_apply_country_title">Uygulama ülkesi %1$s için uygulansın mı?</string>
+    <string name="dialog_apply_country_body">Uygulama ülkesini geri yüklediğinizde %1$s üzerindeki tüm geçici CarrierConfig test değerleri, diğer araçların ayarladıkları da dahil olmak üzere silinir.</string>
+    <string name="country_api_requirement">Uygulama ülkesi için Android 12 veya sonraki bir sürüm gerekir.</string>
+    <string name="verify_sim">SIM kartı doğrula</string>
+    <string name="unverified_sim">Kayıtlı kimliğini kullanmadan önce bu SIM kartı doğrulayın.</string>
+    <string name="notification_check_sim">%1$s için kayıtlı geçersiz kılmaları kontrol et</string>
+    <string name="operation_in_progress">Başka bir işlem sürüyor. Tamamlandığında tekrar deneyin.</string>
+    <string name="wrong_card_session">Kayıtlı ayar başka bir SIM karta ait.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">%1$s için uygulama ülkesi geri yüklensin mi?</string>
+    <string name="forget_legacy">Eski kurtarma kaydını sil</string>
+    <string name="forget_legacy_body">Yalnızca asıl SIM kartı başka bir yolla kurtardıktan sonra devam edin. %1$s için doğrulanmamış kurtarma kaydı silinir. Diğer SIM kartların kayıtları korunur.</string>
+    <string name="saved_label_pending">SIM kartın asıl görünen adı henüz geri yüklenmedi.</string>
+    <string name="action_apply">Uygula</string>
+    <string name="result_show">Sonucu göster</string>
+    <string name="error_restore_pending_first">Bu SIM karta yapılan önceki yazma işlemi henüz doğrulanmadı. Önce geri yükleyin.</string>
+    <string name="error_original_country_unavailable">Asıl ülke belirlenemedi. SIM kartın yüklenmesini bekleyip tekrar deneyin.</string>
+    <string name="error_original_display_name_unavailable">SIM kartın adı ve adın kaynağı kaydedilemedi. Operatör adı değişikliğini kapatın veya tekrar deneyin.</string>
+    <string name="result_label_restored">SIM kartın görünen adı geri yüklendi</string>
+    <string name="result_disguise_ims_unconfirmed">Gizleme etkin · IMS durumu doğrulanamadı</string>
 </resources>

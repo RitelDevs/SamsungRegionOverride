@@ -6,6 +6,15 @@ import org.junit.Test
 
 class OverrideRepositoryTest {
     @Test
+    fun countryReloadRequiresRestoringLiveOrPendingNetworkFirst() {
+        val country = LayerSelection(false, true, false)
+        assertTrue(requiresNetworkRestoreBeforeApply(OverrideStore.Flags(true, false), country))
+        assertTrue(requiresNetworkRestoreBeforeApply(OverrideStore.Flags(false, false, true), country))
+        assertFalse(requiresNetworkRestoreBeforeApply(OverrideStore.Flags(false, true), country))
+        assertFalse(requiresNetworkRestoreBeforeApply(OverrideStore.Flags(true, false), LayerSelection(true, false, false)))
+    }
+
+    @Test
     fun pendingNetworkIsTreatedAsPossiblyLive() {
         assertTrue(
             networkMayBeLive(

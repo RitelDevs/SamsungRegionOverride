@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">空きスロット</string>
     <string name="no_subscription">サブスクリプションが見つかりません。SIM を挿入するか eSIM を有効にしてから、再スキャンしてください。</string>
-    <string name="not_data_sim">アプリはモバイルデータを使用している SIM を読み取ります。それは %1$s なので、%2$s への偽装は適用されてもアプリからは見えません。</string>
+    <string name="not_data_sim">Android が示すデータ通信 SIM は %1$s です。この回線を使用するアプリには %2$s の変更が反映されない場合があります。</string>
     <string name="sim_state_ready">準備完了</string>
     <string name="sim_state_pin">PIN が必要</string>
     <string name="sim_state_puk">PUK が必要</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">Shizuku の権限が付与されませんでした。変更は行われていません。</string>
     <string name="error_sim_changed">この subId は別の SIM に割り当てられています。以前のスナップショットは新しい SIM に書き込まれていません。</string>
     <string name="error_sim_identity_unavailable">SIM のフィンガープリントを確認できませんでした。保存済みの復元データを使用する前に、端末を再起動するか元の SIM を挿し直してください。</string>
-    <string name="error_sim_identity_unbound">このスナップショットの取得時には SIM のフィンガープリントを利用できなかったため、後から読み取り可能になったカードを自動的に信頼することはできません。再起動して主要なオーバーライドを解除してから、新しいセッションを開始する前にこのアプリのストレージを消去してください。</string>
+    <string name="error_sim_identity_unbound">この記録の元の SIM を確認できません。記録を削除する前に、元の SIM の復旧を別途確認してください。</string>
     <string name="error_real_sim_identity_unavailable">SIM の実際の MCC/MNC を保存できなかったため、SIM 事業者レイヤーは適用されませんでした。SIM の読み込みが完了するまで待つか、端末を再起動してください。</string>
 
     <string name="notification_unknown_region">不明な地域</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">問題を報告</string>
     <string name="diagnostic_title">診断情報</string>
     <string name="error_open_github">GitHub を開けません：%1$s</string>
+    <string name="result_restore_voice_unverified">識別情報を復元しました。発信と着信を実際に確認してください</string>
+    <string name="error_restore_network_before_country">アプリの国を変更する前にネットワークの識別情報を復元してください。偽装中にキャリア設定を再読み込みすると、通話できなくなる場合があります。</string>
+    <string name="dialog_apply_country_title">%1$s に「アプリの国/地域」を適用しますか？</string>
+    <string name="dialog_apply_country_body">「アプリの国/地域」を復元すると、他のツールで設定した値を含め、%1$s の一時的な CarrierConfig テスト値がすべて消去されます。</string>
+    <string name="country_api_requirement">「アプリの国/地域」には Android 12 以降が必要です。</string>
+    <string name="verify_sim">SIM を確認</string>
+    <string name="unverified_sim">保存した識別情報を使用する前に、この SIM を確認してください。</string>
+    <string name="notification_check_sim">%1$s の保存済みの上書き設定を確認</string>
+    <string name="operation_in_progress">別の操作を実行中です。完了後にもう一度お試しください。</string>
+    <string name="wrong_card_session">保存済みの上書き設定は別の SIM のものです。</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">%1$s の「アプリの国/地域」を復元しますか？</string>
+    <string name="forget_legacy">古い復元記録を削除</string>
+    <string name="forget_legacy_body">元の SIM の復旧を別途確認してから続行してください。%1$s の未確認の復元記録を削除します。他の SIM の記録は保持されます。</string>
+    <string name="saved_label_pending">SIM の元の表示名を復元する必要があります。</string>
+    <string name="action_apply">適用</string>
+    <string name="result_show">結果を表示</string>
+    <string name="error_restore_pending_first">この SIM への前回の書き込みを確認できていません。先に復元してください。</string>
+    <string name="error_original_country_unavailable">元の国/地域を特定できません。SIM の読み込みが終わってから再試行してください。</string>
+    <string name="error_original_display_name_unavailable">SIM の表示名とその設定元を保存できません。通信事業者名の上書きをオフにするか、再試行してください。</string>
+    <string name="result_label_restored">SIM の表示名を復元しました</string>
+    <string name="result_disguise_ims_unconfirmed">偽装は有効です · IMS の状態は未確認です</string>
 </resources>

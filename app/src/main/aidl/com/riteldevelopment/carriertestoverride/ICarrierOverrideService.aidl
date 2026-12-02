@@ -1,5 +1,7 @@
 package com.riteldevelopment.carriertestoverride;
 
+import com.riteldevelopment.carriertestoverride.IInstrumentationHost;
+
 interface ICarrierOverrideService {
     void destroy() = 16777114;
     String inspectRuntime() = 1;
@@ -35,4 +37,17 @@ interface ICarrierOverrideService {
      * does not expose a stable card identifier. The raw ICCID never crosses this Binder surface.
      */
     String readSimFingerprint(int subId) = 7;
+    /** SRO/1: version, kind, subId, network result, country result, IMS result, display name confirmed, detail. */
+    String[] applyVerified(int subId, String expectedFingerprint, String sessionToken, String mccMnc, String imsi,
+            String carrierName, String countryIso, boolean sim, boolean country, boolean overrideName) = 8;
+    String[] restoreVerified(int subId, String expectedFingerprint, String sessionToken, String originalMccMnc,
+            String originalSpn, String originalCountryIso, String originalDisplayName,
+            int originalDisplayNameSource, boolean networkWasLive, boolean sim, boolean country,
+            boolean restoreName) = 9;
+    String[] clearAllVerified(int subId, String expectedFingerprint, String sessionToken) = 10;
+    /** Empty on success, otherwise a reason Country cannot be used before writing the journal. */
+    String checkCountryAvailable(boolean persistent) = 11;
+    String acquireSession(int subId, String expectedFingerprint, String sessionToken) = 12;
+    String releaseSession(int subId, String expectedFingerprint, String sessionToken) = 13;
+    void setInstrumentationHost(IInstrumentationHost host) = 14;
 }

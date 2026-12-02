@@ -1,13 +1,16 @@
 package com.riteldevelopment.carriertestoverride;
 
-import android.os.Process;
+import android.os.Build;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Makes the apps whose region this tool exists to change actually re-read it.
@@ -31,9 +34,8 @@ public final class TargetApps {
      * <p>On SM-S938B / Android 16 / One UI 8.5 this call never returns and never deletes anything:
      * the platform accepts it, then never invokes the {@code IPackageDataObserver} the shell command
      * blocks on. Verified by seeding a file in a debuggable package's cache directory, issuing the
-     * command, and finding the file still present after the call was killed. It is kept because it is
-     * the correct API and works elsewhere, but it is timeout-bounded and reports {@code timeout} so the
-     * UI never claims a wipe that did not happen.</p>
+     * command, and finding the file still present after the call was killed. Skip the command on that
+     * firmware: killing the local client cannot release the package manager's observer wait.</p>
      */
     public static final int WIPE_CACHE = 1;
 
@@ -67,11 +69,44 @@ public final class TargetApps {
     private TargetApps() {
     }
 
-    static String refresh(String[] packages, int wipeMode, boolean relaunch) {
+    interface CommandRunner {
+        Result run(long timeoutSeconds, String... command);
+    }
+
+    static String refresh(String[] packages, int wipeMode, boolean relaunch, int userId) {
+        return refresh(packages, wipeMode, relaunch, userId, TargetApps::run, () -> {
+            if (!isAffectedCacheModel(Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT)) return false;
+            Result version = run(QUERY_TIMEOUT_SECONDS, "/system/bin/getprop", "ro.build.version.oneui");
+            return cacheClearUnsupported(succeeded(version) ? version.output : "");
+        });
+    }
+
+    static String refresh(String[] packages, int wipeMode, boolean relaunch, int userId,
+            CommandRunner runner, BooleanSupplier cacheClearUnsupported) {
+        // Supplied from the app's Binder calling UID before clearing identity. Foreground user and
+        // shell user are both wrong for an app installed inside a secondary user or work profile.
+        if (userId < 0) throw new IllegalArgumentException("Invalid target Android user: " + userId);
+        if (wipeMode != WIPE_NONE && wipeMode != WIPE_CACHE && wipeMode != WIPE_DATA) {
+            throw new IllegalArgumentException("Unknown target app wipe mode: " + wipeMode);
+        }
         // Only a null list means "you decide"; an empty one means the caller resolved the set to nothing
         // and must not be answered by stopping every default target instead.
-        String[] targets = packages == null ? DEFAULT_PACKAGES : packages;
-        int userId = currentUserId();
+        String[] requested = packages == null ? DEFAULT_PACKAGES : packages.clone();
+        LinkedHashSet<String> targets = new LinkedHashSet<>();
+        // Validate the entire batch before starting any subprocess, including package-manager
+        // options disguised as package names. Never clear our own recovery state.
+        for (String packageName : requested) {
+            if (packageName == null || !packageName.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+                    || isRecoveryApp(packageName)) {
+                throw new IllegalArgumentException("Invalid target app package: " + packageName);
+            }
+            targets.add(packageName);
+        }
+        if (targets.isEmpty()) return "ERROR: Target apps: no apps selected";
+        if (wipeMode == WIPE_CACHE && cacheClearUnsupported.getAsBoolean()) {
+            return "ERROR: Cache clear is unavailable on this Galaxy S25 Ultra Android 16 build."
+                    + " No apps were stopped. Use Android Settings to clear the cache.";
+        }
 
         StringBuilder report = new StringBuilder("Target apps · user ").append(userId)
                 .append(" · wipe=").append(wipeName(wipeMode))
@@ -80,17 +115,43 @@ public final class TargetApps {
         // Stopping and wiping happen for every target first, then launching runs in reverse order, so
         // the app listed first ends up on top of the stack rather than buried under the ones after it.
         List<String> launchable = new ArrayList<>();
+        boolean failed = false;
+        int refreshed = 0;
         for (String packageName : targets) {
             report.append('\n').append(packageName).append(": ");
-            if (!isInstalled(packageName, userId)) {
-                report.append("not installed");
+            Result installed = runner.run(QUERY_TIMEOUT_SECONDS,
+                    "/system/bin/pm", "path", "--user", String.valueOf(userId), packageName);
+            // pm path returns an empty result (normally exit 1) for an absent package. Treat this
+            // as a skip, but preserve real query failures/timeouts instead of disguising them as absence.
+            if (!installed.timedOut && (installed.exitCode == 0 || installed.exitCode == 1)
+                    && installed.output.trim().isEmpty()) {
+                report.append("not installed; skipped");
                 continue;
             }
-            report.append(describe(forceStop(packageName, userId)));
-            if (wipeMode != WIPE_NONE) {
-                report.append(", ").append(wipeName(wipeMode)).append(' ')
-                        .append(describe(wipe(packageName, userId, wipeMode)));
+            if (!succeeded(installed) || !installed.output.contains("package:")) {
+                report.append("package query failed: ").append(succeeded(installed)
+                        ? "unrecognized output" : describe(installed));
+                failed = true;
+                continue;
             }
+            Result stopped = forceStop(packageName, userId, runner);
+            report.append(describe(stopped));
+            if (!succeeded(stopped)) {
+                failed = true;
+                continue;
+            }
+            if (wipeMode != WIPE_NONE) {
+                Result wiped = wipe(packageName, userId, wipeMode, runner);
+                report.append(", ").append(wipeName(wipeMode)).append(' ')
+                        .append(describe(wiped));
+                // Killing a timed-out observer does not cancel the system's async clear. Do not
+                // restart an app while its data might still be getting cleared.
+                if (!succeeded(wiped)) {
+                    failed = true;
+                    continue;
+                }
+            }
+            refreshed++;
             if (relaunch) {
                 launchable.add(packageName);
             }
@@ -98,59 +159,58 @@ public final class TargetApps {
 
         for (int index = launchable.size() - 1; index >= 0; index--) {
             String packageName = launchable.get(index);
+            Result launched = launch(packageName, userId, runner);
             report.append('\n').append(packageName).append(": launch ")
-                    .append(launch(packageName, userId));
+                    .append(describe(launched));
+            if (!succeeded(launched)) failed = true;
         }
+        if (refreshed == 0) {
+            failed = true;
+            report.append("\nNo installed target apps were refreshed");
+        }
+        // This is the same wire marker OverrideRepository uses for OperationOutcome.isError.
+        if (failed) report.insert(0, "ERROR: ");
         return report.toString();
     }
 
-    /**
-     * The user every command in this class targets.
-     *
-     * Asks the platform which user is actually in the foreground, rather than assuming it is the one
-     * this shell runs as. Those differ whenever a secondary user or work profile is in front, and the
-     * two halves of a wipe used to disagree about it: {@code pm} takes only a numeric {@code --user}
-     * and got {@code uid / 100000} — always 0 for a shell — while {@code am} was passed
-     * {@code current}. On a secondary user that meant clearing the data of the owner's copy of an app
-     * and force-stopping a different copy, with the report claiming both had worked.
-     *
-     * Falls back to {@code uid / 100000} — {@code UserHandle.getUserId} without the hidden API, where
-     * the literal is the platform's {@code PER_USER_RANGE} — if the query fails, which restores the old
-     * behaviour rather than refusing to run.
-     */
-    private static int currentUserId() {
-        Result result = run(QUERY_TIMEOUT_SECONDS, "/system/bin/am", "get-current-user");
-        if (!result.timedOut && result.exitCode == 0) {
-            String reported = firstLine(result.output);
-            if (reported != null) {
-                try {
-                    return Integer.parseInt(reported.trim());
-                } catch (NumberFormatException notANumber) {
-                    // Fall through to the uid-derived answer below.
-                }
-            }
-        }
-        return Process.myUid() / 100000;
+    static boolean isAffectedCacheModel(String manufacturer, String model, int sdk) {
+        return sdk == 36 && "samsung".equalsIgnoreCase(manufacturer) && "SM-S938B".equalsIgnoreCase(model);
     }
 
-    private static boolean isInstalled(String packageName, int userId) {
-        Result result = run(QUERY_TIMEOUT_SECONDS,
-                "/system/bin/pm", "path", "--user", String.valueOf(userId), packageName);
-        return result.exitCode == 0 && result.output.contains("package:");
+    static boolean cacheClearUnsupported(String oneUiVersion) {
+        // Samsung encodes major.minor.patch as 80500 for 8.5.0. On the affected model only,
+        // also skip when this read-only property is unavailable and the build cannot be identified.
+        String raw = oneUiVersion.trim();
+        if (!raw.matches("[0-9]{5,6}")) return true;
+        return Integer.parseInt(raw) / 100 == 805;
     }
 
-    private static Result forceStop(String packageName, int userId) {
-        return run(STOP_TIMEOUT_SECONDS,
+    public static boolean isRecoveryApp(String packageName) {
+        return packageName.equals(BuildConfig.APPLICATION_ID)
+                || packageName.equals("com.ritelt.regionoverride")
+                || packageName.equals("com.ritelt.regionoverride.debug")
+                || packageName.equals("com.riteldevelopment.carriertestoverride")
+                || packageName.equals("com.riteldevelopment.carriertestoverride.debug");
+    }
+
+    private static Result forceStop(String packageName, int userId, CommandRunner runner) {
+        return runner.run(STOP_TIMEOUT_SECONDS,
                 "/system/bin/am", "force-stop", "--user", String.valueOf(userId), packageName);
     }
 
-    private static Result wipe(String packageName, int userId, int wipeMode) {
+    private static Result wipe(String packageName, int userId, int wipeMode, CommandRunner runner) {
+        Result result;
         if (wipeMode == WIPE_CACHE) {
-            return run(WIPE_TIMEOUT_SECONDS, "/system/bin/pm", "clear", "--cache-only",
+            result = runner.run(WIPE_TIMEOUT_SECONDS, "/system/bin/pm", "clear", "--cache-only",
+                    "--user", String.valueOf(userId), packageName);
+        } else {
+            result = runner.run(WIPE_TIMEOUT_SECONDS, "/system/bin/pm", "clear",
                     "--user", String.valueOf(userId), packageName);
         }
-        return run(WIPE_TIMEOUT_SECONDS, "/system/bin/pm", "clear",
-                "--user", String.valueOf(userId), packageName);
+        if (succeeded(result) && !"Success".equals(result.output.trim())) {
+            return new Result(-1, "data clear was not confirmed: " + result.output.trim(), false);
+        }
+        return result;
     }
 
     /**
@@ -158,30 +218,34 @@ public final class TargetApps {
      * intent, keeps the failure legible: an app with no launcher entry says so instead of producing an
      * {@code am} usage error that reads like a bug in this tool.
      */
-    private static String launch(String packageName, int userId) {
-        Result resolved = run(QUERY_TIMEOUT_SECONDS, "/system/bin/cmd", "package",
+    private static Result launch(String packageName, int userId, CommandRunner runner) {
+        Result resolved = runner.run(QUERY_TIMEOUT_SECONDS, "/system/bin/cmd", "package",
                 "resolve-activity", "--brief", "--user", String.valueOf(userId),
                 "-c", "android.intent.category.LAUNCHER", packageName);
         String component = lastLine(resolved.output);
         if (resolved.timedOut) {
-            return "timeout resolving";
+            return resolved;
         }
-        if (resolved.exitCode != 0 || component == null || !component.contains("/")) {
-            return "no launcher activity";
+        if (!succeeded(resolved)) return resolved;
+        if (component == null || !component.startsWith(packageName + "/")) {
+            return new Result(-1, "no launcher activity", false);
         }
-        Result started = run(LAUNCH_TIMEOUT_SECONDS, "/system/bin/am", "start",
+        Result started = runner.run(LAUNCH_TIMEOUT_SECONDS, "/system/bin/am", "start",
                 "--user", String.valueOf(userId),
                 "-a", "android.intent.action.MAIN",
                 "-c", "android.intent.category.LAUNCHER",
                 "-n", component);
-        // `am start` exits 0 even when it refuses to start anything, printing the reason to stdout
-        // instead — "Error: Activity not started, unable to resolve Intent" is the common one. Reading
-        // only the exit code reported a relaunch that never happened as "launch ok".
-        String failure = errorLine(started.output);
-        if (failure != null) {
-            return failure;
+        // START_SWITCHES_CANCELED and START_RETURN_INTENT_TO_CALLER exit zero on AOSP. Accept
+        // delivered-to-top and task-to-front, where the user did reach the existing activity.
+        for (String line : started.output.split("\n")) {
+            String warning = line.trim();
+            if (warning.startsWith("Warning: Activity not started")
+                    && !warning.contains("delivered to currently running")
+                    && !warning.contains("task has been brought to the front")) {
+                return new Result(-1, warning, started.timedOut);
+            }
         }
-        return describe(started);
+        return started;
     }
 
     /** The {@code Error:} line {@code am} prints while still exiting 0, or null if there is none. */
@@ -221,11 +285,17 @@ public final class TargetApps {
         if (result.timedOut) {
             return "timeout";
         }
+        String error = errorLine(result.output);
+        if (error != null) return error;
         if (result.exitCode == 0) {
             return "ok";
         }
         String detail = firstLine(result.output);
         return "exit" + result.exitCode + (detail == null ? "" : " (" + detail + ")");
+    }
+
+    private static boolean succeeded(Result result) {
+        return !result.timedOut && result.exitCode == 0 && errorLine(result.output) == null;
     }
 
     private static String firstLine(String output) {
@@ -262,12 +332,17 @@ public final class TargetApps {
             return new Result(-1, throwable.getClass().getSimpleName(), false);
         } finally {
             if (process != null) {
-                process.destroy();
+                process.destroyForcibly();
+                try {
+                    process.getInputStream().close();
+                } catch (java.io.IOException ignored) {
+                    // Termination can race closing the reader's stream.
+                }
             }
         }
     }
 
-    private static final class Result {
+    static final class Result {
         final int exitCode;
         final String output;
         final boolean timedOut;
@@ -290,14 +365,15 @@ public final class TargetApps {
         @Override
         public void run() {
             char[] buffer = new char[512];
-            try (Reader reader = new InputStreamReader(source)) {
+            try (Reader reader = new InputStreamReader(source, StandardCharsets.UTF_8)) {
                 int read;
                 while ((read = reader.read(buffer)) != -1) {
                     synchronized (sink) {
                         // Bounded: a runaway command must not grow this without limit, and nothing
                         // useful lives past the first few lines of a shell command's output.
-                        if (sink.length() < 4096) {
-                            sink.append(buffer, 0, read);
+                        int remaining = 4096 - sink.length();
+                        if (remaining > 0) {
+                            sink.append(buffer, 0, Math.min(read, remaining));
                         }
                     }
                 }

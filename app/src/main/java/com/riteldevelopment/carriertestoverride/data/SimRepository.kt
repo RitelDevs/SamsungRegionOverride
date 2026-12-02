@@ -32,6 +32,9 @@ data class SimInfo(
      * land, and every field the screen reads back agrees it did.
      */
     val isDefaultData: Boolean = false,
+    val cardFingerprint: String? = null,
+    val needsVerification: Boolean = false,
+    val legacyRecovery: Boolean = false,
 ) {
     /** Only a fully loaded SIM exposes the IccRecords the SIM identity layer rewrites. */
     val isReady: Boolean get() = simState == TelephonyManager.SIM_STATE_READY
@@ -85,27 +88,17 @@ data class SimInfo(
         }
 
     /**
-     * Whether each layer is *still* rewriting this subscription, rather than merely having been applied.
-     *
-     * The stored flag alone cannot answer this. Every override here is transient, so a reboot silently
-     * undoes all of them while the flag stays set — and the screen's headline block, the per-layer
-     * badges and the ongoing notification all key off this, so a flag believed blindly would have the
-     * tool insisting the phone is disguised when it has been telling the truth since the last restart.
-     *
-     * So the flag is confirmed against the SIM: a layer counts as live only if what the subscription
-     * reports still differs from what was captured before the first override. With no snapshot there is
-     * nothing to compare and the flag is trusted, which errs toward warning about an override that is
-     * already gone rather than staying quiet about one that is not.
+     * A recorded or pending layer still needs restore, even when its public MCC/country equals the
+     * original. The test IMSI, SPN and CarrierConfig may remain overridden without changing those
+     * public fields. Equality also cannot resolve a lost Binder reply. A reboot can leave a stale
+     * warning; only a confirmed restore clears it instead of hiding a potentially live override.
      */
-    val simLayerLive: Boolean get() = flags.simIdentity && diverged(original.mccMnc, operatorNumeric)
+    val simLayerLive: Boolean get() = flags.simIdentity || flags.simPending
 
-    val countryLayerLive: Boolean get() = flags.appCountry && diverged(original.countryIso, countryIso)
+    val countryLayerLive: Boolean get() = flags.appCountry || flags.appCountryPending
 
-    /** True when this subscription is presenting something other than its own identity. */
+    /** True when a live or uncertain override still needs recovery. */
     val disguised: Boolean get() = simLayerLive || countryLayerLive
-
-    private fun diverged(captured: String?, reported: String): Boolean =
-        captured == null || !captured.equals(reported, ignoreCase = true)
 
     companion object {
         @StringRes
@@ -157,7 +150,7 @@ class SimRepository(context: Context, private val store: OverrideStore) {
 
     private val appContext = context.applicationContext
 
-    fun scan(): SimScan = try {
+    fun scan(fingerprintFor: (Int) -> String? = { null }): SimScan = try {
         val manager = appContext.getSystemService(TelephonyManager::class.java)
             ?: return SimScan.Failure(appContext.getString(R.string.error_no_telephony_manager))
         val subscriptions = appContext.getSystemService(SubscriptionManager::class.java)
@@ -167,7 +160,7 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         // and mark both slots, or neither, as the one apps will read.
         val dataSubId = defaultDataSubId()
         val sims = (0 until declared).mapNotNull { slot ->
-            readSlot(manager, subscriptions, slot, dataSubId)
+            readSlot(manager, subscriptions, slot, dataSubId, fingerprintFor)
         }
         // A subscription reported at a slot beyond the declared count would otherwise be dropped
         // silently, so the count grows to cover it rather than the SIM disappearing from the screen.
@@ -188,6 +181,7 @@ class SimRepository(context: Context, private val store: OverrideStore) {
         subscriptions: SubscriptionManager,
         slot: Int,
         dataSubId: Int,
+        fingerprintFor: (Int) -> String?,
     ): SimInfo? {
         val subId = subscriptionId(subscriptions, slot)
         val state = manager.getSimState(slot)
@@ -198,6 +192,8 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             return null
         }
         val forSub = manager.createForSubscriptionId(subId)
+        val fingerprint = fingerprintFor(subId)?.takeIf { it.isNotBlank() }
+        val card = store.viewCard(subId, fingerprint)
         return SimInfo(
             slotIndex = slot,
             subId = subId,
@@ -205,8 +201,11 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             operatorNumeric = forSub.simOperator.orEmpty(),
             operatorName = forSub.simOperatorName.orEmpty(),
             countryIso = forSub.simCountryIso.orEmpty(),
-            flags = store.flags(subId),
-            original = store.snapshot(subId),
+            flags = card.flags,
+            original = card.snapshot,
+            cardFingerprint = fingerprint,
+            needsVerification = card.needsVerification,
+            legacyRecovery = card.needsVerification && store.hasLegacyUnboundState(subId),
             isDefaultData = SubscriptionManager.isValidSubscriptionId(dataSubId) && subId == dataSubId,
         )
     }
@@ -248,7 +247,11 @@ class SimRepository(context: Context, private val store: OverrideStore) {
      * visible at all: apps read this subscription, so writing to the other slot is a no-op they will
      * never notice. See [SimInfo.isDefaultData].
      */
-    fun defaultDataSubId(): Int = SubscriptionManager.getDefaultDataSubscriptionId()
+    private fun defaultDataSubId(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        SubscriptionManager.getActiveDataSubscriptionId()
+    } else {
+        SubscriptionManager.getDefaultDataSubscriptionId()
+    }
 
     private companion object {
         /** No consumer handset ships more than two SIM slots, and the selector is laid out for two. */

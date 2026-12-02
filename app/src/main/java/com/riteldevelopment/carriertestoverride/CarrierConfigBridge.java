@@ -2,6 +2,7 @@ package com.riteldevelopment.carriertestoverride;
 
 import android.app.Activity;
 import android.Manifest;
+import android.os.Binder;
 import android.os.IBinder;
 import android.os.Bundle;
 import android.os.Build;
@@ -14,6 +15,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.Arrays;
 import java.lang.reflect.InvocationTargetException;
@@ -21,7 +24,7 @@ import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
 
 /** Starts the registered CarrierConfig instrumentation from the shell UserService. */
-final class CarrierConfigBridge {
+public final class CarrierConfigBridge {
     private static final String AM_PATH = "/system/bin/am";
     private static final String INSTRUMENTATION_CLASS =
             "com.riteldevelopment.carriertestoverride.CarrierConfigInstrumentation";
@@ -33,15 +36,33 @@ final class CarrierConfigBridge {
     private CarrierConfigBridge() {
     }
 
-    static String inspectRuntime() throws Exception {
-        Bundle arguments = new Bundle();
-        arguments.putString(CarrierConfigInstrumentation.ARG_ACTION,
-                CarrierConfigInstrumentation.ACTION_PROBE);
-        return runInstrumentation(arguments);
+    private static IInstrumentationHost host;
+    private static ICarrierOverrideService service;
+
+    static synchronized void setHost(IInstrumentationHost hostBinder, ICarrierOverrideService relay) {
+        host = hostBinder;
+        service = relay;
+    }
+
+    public static boolean isCountrySupported(int sdk) {
+        return sdk >= Build.VERSION_CODES.S;
+    }
+
+    static synchronized void requireCountryAvailable(boolean persistent) throws Exception {
+        if (!isCountrySupported(Build.VERSION.SDK_INT)) {
+            throw new UnsupportedOperationException("App country requires Android 12 or later");
+        }
+        if (host == null || service == null || !host.supports(persistent)) {
+            throw new UnsupportedOperationException(persistent
+                    ? "This host cannot clear persistent CarrierConfig overrides"
+                    : "This host cannot apply a transient CarrierConfig override");
+        }
+        PermissionHandshake.ensureLegacyDelegationAvailable(Build.VERSION.SDK_INT,
+                CarrierConfigBridge::readDelegatedPermissions);
     }
 
     static String applyTransient(int subId, String countryIso, String carrierName,
-            boolean overrideCarrierName) throws Exception {
+            boolean overrideCarrierName, String expectedFingerprint) throws Exception {
         requireValidSubId(subId);
         Bundle arguments = new Bundle();
         arguments.putString(CarrierConfigInstrumentation.ARG_ACTION,
@@ -51,10 +72,10 @@ final class CarrierConfigBridge {
         arguments.putString(CarrierConfigInstrumentation.ARG_CARRIER_NAME, carrierName);
         arguments.putBoolean(CarrierConfigInstrumentation.ARG_OVERRIDE_NAME,
                 overrideCarrierName);
-        return runInstrumentation(arguments);
+        return runInstrumentation(arguments, expectedFingerprint);
     }
 
-    static String clearTransient(int subId, String restoreCountryIso) throws Exception {
+    static String clearTransient(int subId, String restoreCountryIso, String expectedFingerprint) throws Exception {
         requireValidSubId(subId);
         Bundle arguments = new Bundle();
         arguments.putString(CarrierConfigInstrumentation.ARG_ACTION,
@@ -64,19 +85,16 @@ final class CarrierConfigBridge {
             arguments.putString(CarrierConfigInstrumentation.ARG_COUNTRY_ISO,
                     restoreCountryIso);
         }
-        return runInstrumentation(arguments);
+        return runInstrumentation(arguments, expectedFingerprint);
     }
 
-    static String clearAll(int subId) throws Exception {
-        return runForSubscription(CarrierConfigInstrumentation.ACTION_CLEAR_ALL, subId);
-    }
-
-    private static String runForSubscription(String action, int subId) throws Exception {
+    static String clearAll(int subId, String expectedFingerprint) throws Exception {
         requireValidSubId(subId);
         Bundle arguments = new Bundle();
-        arguments.putString(CarrierConfigInstrumentation.ARG_ACTION, action);
+        arguments.putString(CarrierConfigInstrumentation.ARG_ACTION,
+                CarrierConfigInstrumentation.ACTION_CLEAR_ALL);
         arguments.putInt(CarrierConfigInstrumentation.ARG_SUB_ID, subId);
-        return runInstrumentation(arguments);
+        return runInstrumentation(arguments, expectedFingerprint);
     }
 
     /**
@@ -89,20 +107,30 @@ final class CarrierConfigBridge {
      * service. {@code --no-restart} also prevents ActivityManager from force-stopping the separate
      * UI process while starting or finishing this operation.</p>
      */
-    private static synchronized String runInstrumentation(Bundle arguments) throws Exception {
+    private static synchronized String runInstrumentation(Bundle arguments, String expectedFingerprint) throws Exception {
+        // Capture on the incoming Binder thread. The output reader has shell identity and the
+        // foreground user can change while this operation waits for instrumentation to start.
+        final int userId = Binder.getCallingUid() / 100000;
         java.lang.Process process = null;
+        PermissionHandshake handshake = null;
+        String action = arguments.getString(CarrierConfigInstrumentation.ARG_ACTION);
+        String token = UUID.randomUUID().toString();
+        boolean reserved = false;
         try {
-            // Android 15+ finishes only its own delegation. Older frameworks may clear any
-            // delegate when instrumentation ends, so reject an existing one before starting.
-            // This read-only preflight is not atomic with another tool starting a delegation.
-            PermissionHandshake.ensureLegacyDelegationAvailable(Build.VERSION.SDK_INT,
-                    CarrierConfigBridge::readDelegatedPermissions);
+            requireCountryAvailable(CarrierConfigInstrumentation.ACTION_CLEAR_ALL.equals(action));
+            host.reserve(token, arguments.getInt(CarrierConfigInstrumentation.ARG_SUB_ID),
+                    expectedFingerprint, service);
+            reserved = true;
             Bundle runArguments = new Bundle(arguments);
-            String token = UUID.randomUUID().toString();
             runArguments.putString(PermissionHandshake.ARG_TOKEN, token);
-            PermissionHandshake handshake = new PermissionHandshake(token,
-                    CarrierConfigBridge::delegatePermissions);
-            process = new ProcessBuilder(buildCommand(runArguments))
+            final IInstrumentationHost reservedHost = host;
+            handshake = new PermissionHandshake(token,
+                    uid -> delegatePermissions(uid, userId, reservedHost, token));
+            Map<String, Object> commandArguments = new HashMap<>();
+            for (String key : runArguments.keySet()) {
+                commandArguments.put(key, runArguments.get(key));
+            }
+            process = new ProcessBuilder(buildCommand(commandArguments, userId))
                     .redirectErrorStream(true)
                     .start();
             StreamDrain drain = new StreamDrain(process.getInputStream(), handshake);
@@ -111,6 +139,7 @@ final class CarrierConfigBridge {
             reader.start();
 
             if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                handshake.close();
                 process.destroyForcibly();
                 reader.join(TimeUnit.SECONDS.toMillis(1));
                 handshake.throwIfFailed();
@@ -118,15 +147,39 @@ final class CarrierConfigBridge {
                         + TIMEOUT_SECONDS + " seconds");
             }
             reader.join(TimeUnit.SECONDS.toMillis(1));
-            handshake.throwIfFailed();
-            return parseInstrumentationOutput(drain.text(), process.exitValue());
+            // Only the matching host result establishes whether a write began. A failure in
+            // the output reader alone cannot settle a mutation that might already be in flight.
+            String output = drain.text();
+            if (resultValue(output, CarrierConfigInstrumentation.RESULT_TOKEN) == null) {
+                handshake.throwIfFailed();
+            }
+            return parseInstrumentationOutput(output, process.exitValue(), token, action);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("CarrierConfig instrumentation was interrupted",
                     interrupted);
+        } catch (Exception failure) {
+            if (process == null) {
+                throw new OperationReport.BeforeWriteException("Country did not start: "
+                        + failure.getMessage(), failure);
+            }
+            throw failure;
         } finally {
+            if (reserved) {
+                try {
+                    host.release(token); // An entered run owns its reservation until finish().
+                } catch (Exception ignored) {
+                    // A dead host cannot run the instrumentation that held its reservation.
+                }
+            }
+            if (handshake != null) handshake.close();
             if (process != null) {
-                process.destroy();
+                process.destroyForcibly();
+                try {
+                    process.getInputStream().close();
+                } catch (java.io.IOException ignored) {
+                    // Closing the bounded reader is best effort after process termination.
+                }
             }
         }
     }
@@ -139,21 +192,31 @@ final class CarrierConfigBridge {
         return (List<String>) invoke(getter, activity);
     }
 
-    private static void delegatePermissions(int uid) throws Exception {
+    private static void delegatePermissions(int uid, int expectedUserId, IInstrumentationHost reservedHost,
+            String token) throws Exception {
         Object packages = service("package", "android.content.pm.IPackageManager");
         Method getPackages = Class.forName("android.content.pm.IPackageManager")
                 .getMethod("getPackagesForUid", int.class);
         String[] names = (String[]) invoke(getPackages, packages, uid);
-        if (names == null || !Arrays.asList(names).contains(BuildConfig.APPLICATION_ID)) {
-            throw new SecurityException("Permission request UID does not belong to this app");
-        }
+        validatePermissionTarget(uid, expectedUserId, names);
         Object activity = service("activity", "android.app.IActivityManager");
         Method delegate = Class.forName("android.app.IActivityManager").getMethod(
                 "startDelegateShellPermissionIdentity", int.class, String[].class);
+        if (!reservedHost.isEntered(token)) {
+            throw new IllegalStateException("Country operation ended before permission delegation");
+        }
         invoke(delegate, activity, uid, new String[] {
                 Manifest.permission.MODIFY_PHONE_STATE, Manifest.permission.READ_PHONE_STATE});
+        reservedHost.permissionsDelegated(token);
         // Android 15+ normal finish revokes only its own delegation; older versions require the
         // pre-start guard above. Never call the global stop API and revoke another tool's identity.
+    }
+
+    static void validatePermissionTarget(int uid, int expectedUserId, String[] packages) {
+        if (uid < 0 || expectedUserId < 0 || uid / 100000 != expectedUserId
+                || packages == null || !Arrays.asList(packages).contains(BuildConfig.APPLICATION_ID)) {
+            throw new SecurityException("Permission request UID does not belong to this app in the calling user's profile");
+        }
     }
 
     private static Object service(String name, String interfaceName) throws Exception {
@@ -174,7 +237,8 @@ final class CarrierConfigBridge {
         }
     }
 
-    private static List<String> buildCommand(Bundle arguments) {
+    static List<String> buildCommand(Map<String, ?> arguments, int userId) {
+        if (userId < 0) throw new IllegalArgumentException("Invalid instrumentation user: " + userId);
         List<String> command = new ArrayList<>();
         Collections.addAll(command,
                 AM_PATH,
@@ -182,9 +246,8 @@ final class CarrierConfigBridge {
                 "-w",
                 "-r",
                 "--no-restart",
-                "--no-hidden-api-checks",
                 "--user",
-                "current");
+                Integer.toString(userId));
 
         List<String> keys = new ArrayList<>(arguments.keySet());
         Collections.sort(keys);
@@ -201,18 +264,27 @@ final class CarrierConfigBridge {
         return command;
     }
 
-    static String parseInstrumentationOutput(String output, int exitCode) {
-        String encodedError = resultValue(
-                output, CarrierConfigInstrumentation.RESULT_ERROR_BASE64);
+    static String parseInstrumentationOutput(String output, int exitCode, String token, String action)
+            throws OperationReport.BeforeWriteException {
+        if (!token.equals(resultValue(output, CarrierConfigInstrumentation.RESULT_TOKEN))
+                || !action.equals(resultValue(output, CarrierConfigInstrumentation.RESULT_ACTION))) {
+            throw new IllegalStateException("CarrierConfig returned no matching operation result");
+        }
+        String encodedError = resultValue(output, CarrierConfigInstrumentation.RESULT_ERROR_BASE64);
         if (encodedError != null) {
-            throw new IllegalStateException(decode(encodedError));
+            String reason = decode(encodedError);
+            if ("false".equals(resultValue(output, CarrierConfigInstrumentation.RESULT_ATTEMPTED))) {
+                throw new OperationReport.BeforeWriteException(reason);
+            }
+            throw new IllegalStateException(reason);
         }
 
         String encodedMessage = resultValue(
                 output, CarrierConfigInstrumentation.RESULT_MESSAGE_BASE64);
         Integer resultCode = instrumentationCode(output);
         if (exitCode != 0 || resultCode == null || resultCode != Activity.RESULT_OK
-                || encodedMessage == null) {
+                || encodedMessage == null
+                || !"true".equals(resultValue(output, CarrierConfigInstrumentation.RESULT_ATTEMPTED))) {
             throw new IllegalStateException("CarrierConfig instrumentation failed: exit="
                     + exitCode + ", code=" + resultCode + ", output=" + compact(output));
         }

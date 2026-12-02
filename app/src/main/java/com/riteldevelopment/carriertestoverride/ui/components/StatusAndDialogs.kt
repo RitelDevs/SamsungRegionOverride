@@ -33,6 +33,7 @@ fun OverrideDialogs(
     onDismiss: () -> Unit,
     onConfirmRestore: (SimInfo) -> Unit,
     onConfirmClearAll: (SimInfo) -> Unit,
+    onConfirmDialog: (DialogRequest) -> Unit,
     onConfirmWipeData: (List<TargetApp>) -> Unit,
     onToggleTargetApp: (String) -> Unit,
     onConfirmTargetApps: (DialogRequest.ChooseTargetApps) -> Unit,
@@ -51,21 +52,39 @@ fun OverrideDialogs(
             onDismiss = onDismiss,
         )
 
+        is DialogRequest.ApplyCountry -> {
+            val slot = stringResource(R.string.sim_number, dialog.sim.slotIndex + 1)
+            Confirmation(stringResource(R.string.dialog_apply_country_title, slot),
+                stringResource(R.string.dialog_apply_country_body, slot), stringResource(R.string.action_apply),
+                onDismiss, { onConfirmDialog(dialog) })
+        }
+        is DialogRequest.RestoreCountry -> {
+            val slot = stringResource(R.string.sim_number, dialog.sim.slotIndex + 1)
+            Confirmation(stringResource(R.string.dialog_restore_country_title, slot),
+                stringResource(R.string.dialog_apply_country_body, slot), stringResource(R.string.action_restore_now),
+                onDismiss, { onConfirmDialog(dialog) })
+        }
+        is DialogRequest.ForgetLegacy -> {
+            val slot = stringResource(R.string.sim_number, dialog.sim.slotIndex + 1)
+            Confirmation(stringResource(R.string.forget_legacy), stringResource(R.string.forget_legacy_body, slot),
+                stringResource(R.string.forget_legacy), onDismiss, { onConfirmDialog(dialog) })
+        }
         is DialogRequest.RestoreWithoutMarkers -> {
             val sim = dialog.sim
             AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.dialog_restore_without_markers_title)) },
                 text = {
-                    Text(stringResource(R.string.dialog_restore_without_markers_body))
+                    val slot = stringResource(R.string.sim_number, sim.slotIndex + 1)
+                    Text("$slot\n${stringResource(R.string.dialog_restore_without_markers_body)}")
                 },
                 confirmButton = {
-                    ElasticTextButton(onClick = { onConfirmRestore(sim) }) {
+                    androidx.compose.material3.TextButton(onClick = { onConfirmRestore(sim) }) {
                         Text(stringResource(R.string.dialog_restore_anyway))
                     }
                 },
                 dismissButton = {
-                    ElasticTextButton(onClick = onDismiss) {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.action_cancel))
                     }
                 },
@@ -79,7 +98,7 @@ fun OverrideDialogs(
                 title = { Text(stringResource(R.string.dialog_clear_all_title)) },
                 text = { Text(clearAllDialogBody(sim)) },
                 confirmButton = {
-                    ElasticTextButton(onClick = { onConfirmClearAll(sim) }) {
+                    androidx.compose.material3.TextButton(onClick = { onConfirmClearAll(sim) }) {
                         // This wipes overrides this tool never wrote and cannot rebuild, so the confirm
                         // label is tinted error. The button stays a TextButton: a filled destructive
                         // button would out-weight "Cancel" and make the safe choice the harder one to hit.
@@ -90,7 +109,7 @@ fun OverrideDialogs(
                     }
                 },
                 dismissButton = {
-                    ElasticTextButton(onClick = onDismiss) {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.action_cancel))
                     }
                 },
@@ -107,12 +126,12 @@ fun OverrideDialogs(
                         stringResource(
                             R.string.dialog_erase_data_body,
                             ListFormatter.getInstance(LocalConfiguration.current.locales[0])
-                                .format(apps.map { it.label }),
+                                .format(apps.map { "${it.label} (${it.packageName})" }),
                         )
                     )
                 },
                 confirmButton = {
-                    ElasticTextButton(onClick = { onConfirmWipeData(apps) }) {
+                    androidx.compose.material3.TextButton(onClick = { onConfirmWipeData(apps) }) {
                         Text(
                             text = stringResource(R.string.action_erase),
                             color = MaterialTheme.colorScheme.error,
@@ -120,7 +139,7 @@ fun OverrideDialogs(
                     }
                 },
                 dismissButton = {
-                    ElasticTextButton(onClick = onDismiss) {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.action_cancel))
                     }
                 },
@@ -132,3 +151,14 @@ fun OverrideDialogs(
 @Composable
 private fun clearAllDialogBody(sim: SimInfo): AnnotatedString =
     AnnotatedString(stringResource(R.string.dialog_clear_all_body, sim.subId))
+
+@Composable
+private fun Confirmation(title: String, body: String, label: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onConfirm) { Text(label) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}

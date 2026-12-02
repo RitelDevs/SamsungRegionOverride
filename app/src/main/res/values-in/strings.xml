@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Slot kosong</string>
     <string name="no_subscription">Tidak ada langganan. Masukkan SIM atau aktifkan eSIM, lalu pindai ulang.</string>
-    <string name="not_data_sim">Aplikasi membaca SIM yang membawa data seluler. Itu %1$s, jadi penyamaran pada %2$s akan diterapkan tetapi tetap tidak terlihat oleh mereka.</string>
+    <string name="not_data_sim">Android menandai %1$s sebagai SIM data. Aplikasi yang menggunakan langganan tersebut mungkin mengabaikan perubahan pada %2$s.</string>
     <string name="sim_state_ready">SIAP</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">Izin Shizuku tidak diberikan. Tidak ada perubahan.</string>
     <string name="error_sim_changed">subId ini sekarang milik SIM lain. Snapshot lama tidak ditulis ke kartu baru.</string>
     <string name="error_sim_identity_unavailable">Sidik jari SIM tidak dapat diverifikasi. Mulai ulang perangkat atau masukkan kembali SIM asli sebelum menggunakan data pemulihan tersimpan.</string>
-    <string name="error_sim_identity_unbound">Sidik jari SIM tidak tersedia saat snapshot ini diambil, sehingga kartu yang kini terbaca tidak dapat dipercaya secara otomatis. Mulai ulang perangkat untuk menghapus override inti, lalu hapus penyimpanan aplikasi ini sebelum sesi baru.</string>
+    <string name="error_sim_identity_unbound">SIM asli untuk catatan ini tidak dapat diverifikasi. Pulihkan SIM tersebut secara terpisah sebelum menghapus catatan.</string>
     <string name="error_real_sim_identity_unavailable">MCC/MNC asli SIM tidak dapat disimpan, sehingga lapisan Jaringan tidak diterapkan. Tunggu hingga SIM selesai dimuat atau mulai ulang perangkat.</string>
 
     <string name="notification_unknown_region">wilayah yang tidak diketahui</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">Laporkan masalah</string>
     <string name="diagnostic_title">Diagnostik</string>
     <string name="error_open_github">Tidak dapat membuka GitHub: %1$s</string>
+    <string name="result_restore_voice_unverified">Identitas dipulihkan; uji panggilan masuk dan keluar</string>
+    <string name="error_restore_network_before_country">Pulihkan identitas jaringan sebelum mengubah negara aplikasi. Memuat ulang konfigurasi operator saat jaringan disamarkan dapat mengganggu panggilan.</string>
+    <string name="dialog_apply_country_title">Terapkan negara aplikasi ke %1$s?</string>
+    <string name="dialog_apply_country_body">Memulihkan negara aplikasi akan menghapus semua nilai pengujian CarrierConfig sementara pada %1$s, termasuk nilai yang diatur oleh alat lain.</string>
+    <string name="country_api_requirement">Negara aplikasi memerlukan Android 12 atau yang lebih baru.</string>
+    <string name="verify_sim">Verifikasi SIM</string>
+    <string name="unverified_sim">Verifikasi SIM ini sebelum menggunakan identitas yang tersimpan.</string>
+    <string name="notification_check_sim">Periksa setelan pengganti yang tersimpan untuk %1$s</string>
+    <string name="operation_in_progress">Operasi lain sedang berlangsung. Coba lagi setelah operasi tersebut selesai.</string>
+    <string name="wrong_card_session">Setelan pengganti yang tersimpan milik SIM lain.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">Pulihkan negara aplikasi di %1$s?</string>
+    <string name="forget_legacy">Hapus catatan pemulihan lama</string>
+    <string name="forget_legacy_body">Lanjutkan hanya setelah Anda memulihkan SIM asli secara terpisah. Catatan pemulihan %1$s yang belum diverifikasi akan dihapus. Catatan SIM lain tetap disimpan.</string>
+    <string name="saved_label_pending">Nama tampilan asli SIM masih perlu dipulihkan.</string>
+    <string name="action_apply">Terapkan</string>
+    <string name="result_show">Lihat hasil</string>
+    <string name="error_restore_pending_first">Penulisan sebelumnya ke SIM ini belum terkonfirmasi. Pulihkan dahulu.</string>
+    <string name="error_original_country_unavailable">Negara asal tidak dapat ditentukan. Tunggu hingga SIM selesai dimuat lalu coba lagi.</string>
+    <string name="error_original_display_name_unavailable">Nama SIM dan sumbernya tidak dapat disimpan. Nonaktifkan penggantian nama operator atau coba lagi.</string>
+    <string name="result_label_restored">Nama tampilan SIM dipulihkan</string>
+    <string name="result_disguise_ims_unconfirmed">Penyamaran aktif · Status IMS belum terkonfirmasi</string>
 </resources>

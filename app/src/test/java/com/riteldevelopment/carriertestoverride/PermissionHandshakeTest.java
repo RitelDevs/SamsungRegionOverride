@@ -7,6 +7,13 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public final class PermissionHandshakeTest {
+    @Test public void closedCommandCannotDelegateFromLateOutput() {
+        PermissionHandshake request = new PermissionHandshake("run", uid -> fail("late grant"));
+        request.close();
+        request.acceptLine(PermissionHandshake.STATUS_PREFIX + "run:10123");
+        request.throwIfFailed();
+    }
+
     @Test public void legacyPreflightAllowsOnlyAnEmptyDelegation() {
         PermissionHandshake.ensureLegacyDelegationAvailable(34, Collections::emptyList);
         assertThrows(IllegalStateException.class, () ->
@@ -86,6 +93,13 @@ public final class PermissionHandshakeTest {
         assertEquals(PermissionHandshake.TIMEOUT_MILLIS, time.get());
         assertEquals(0, writes.get());
         assertTrue(failure.getMessage().contains("no CarrierConfig write"));
+    }
+
+    @Test public void aPermissionReadReturningAfterTheDeadlineCannotAuthorizeAWrite() {
+        AtomicLong time = new AtomicLong();
+        assertThrows(IllegalStateException.class, () -> PermissionHandshake.awaitPermissions(
+                () -> { time.set(PermissionHandshake.TIMEOUT_MILLIS + 1); return true; },
+                time::get, time::addAndGet));
     }
 
     @Test public void interruptionDoesNotPermitAWrite() {

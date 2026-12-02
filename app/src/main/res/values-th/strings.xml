@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">ช่องว่าง</string>
     <string name="no_subscription">ไม่พบการสมัครใช้บริการ ใส่ SIM หรือเปิดใช้ eSIM แล้วสแกนใหม่</string>
-    <string name="not_data_sim">แอปจะอ่านซิมที่ใช้เน็ตมือถือ ซึ่งคือ %1$s การพรางบน %2$s จึงถูกใช้งานแต่แอปจะมองไม่เห็น</string>
+    <string name="not_data_sim">Android ระบุว่า %1$s เป็นซิมข้อมูล แอปที่ใช้ซิมดังกล่าวอาจไม่ใช้การเปลี่ยนแปลงของ %2$s</string>
     <string name="sim_state_ready">พร้อม</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">ไม่ได้รับสิทธิ์ Shizuku จึงไม่มีสิ่งใดเปลี่ยนแปลง</string>
     <string name="error_sim_changed">ขณะนี้ subId นี้เป็นของ SIM อื่น สแนปช็อตเดิมไม่ได้ถูกเขียนลงในการ์ดใหม่</string>
     <string name="error_sim_identity_unavailable">ยืนยันลายนิ้วมือ SIM ไม่ได้ โปรดรีสตาร์ทหรือใส่ SIM เดิมอีกครั้งก่อนใช้ข้อมูลคืนค่าที่บันทึกไว้</string>
-    <string name="error_sim_identity_unbound">ไม่มีลายนิ้วมือ SIM ขณะบันทึกสแนปช็อตนี้ จึงไม่สามารถเชื่อถือการ์ดที่เพิ่งอ่านได้โดยอัตโนมัติ รีสตาร์ทเพื่อล้างการแทนที่หลัก แล้วล้างพื้นที่จัดเก็บของแอปนี้ก่อนเริ่มเซสชันใหม่</string>
+    <string name="error_sim_identity_unbound">ยืนยันซิมเดิมของบันทึกนี้ไม่ได้ โปรดกู้คืนซิมเดิมด้วยวิธีอื่นก่อนลบบันทึก</string>
     <string name="error_real_sim_identity_unavailable">บันทึก MCC/MNC จริงของ SIM ไม่ได้ จึงไม่ได้ใช้ชั้นเครือข่าย รอให้ SIM โหลดเสร็จหรือรีสตาร์ท</string>
 
     <string name="notification_unknown_region">ภูมิภาคที่ไม่ทราบ</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">รายงานปัญหา</string>
     <string name="diagnostic_title">ข้อมูลการวินิจฉัย</string>
     <string name="error_open_github">เปิด GitHub ไม่ได้: %1$s</string>
+    <string name="result_restore_voice_unverified">คืนค่าข้อมูลระบุตัวตนแล้ว โปรดทดสอบการรับสายและโทรออก</string>
+    <string name="error_restore_network_before_country">คืนค่าข้อมูลเครือข่ายก่อนเปลี่ยนประเทศของแอป การโหลดการตั้งค่าผู้ให้บริการใหม่ขณะจำลองเครือข่ายอาจทำให้โทรไม่ได้</string>
+    <string name="dialog_apply_country_title">ใช้ประเทศของแอปกับ %1$s หรือไม่</string>
+    <string name="dialog_apply_country_body">การคืนค่าประเทศของแอปจะลบค่าทดสอบ CarrierConfig ชั่วคราวทั้งหมดของ %1$s รวมถึงค่าที่เครื่องมืออื่นตั้งไว้</string>
+    <string name="country_api_requirement">ประเทศของแอปต้องใช้ Android 12 ขึ้นไป</string>
+    <string name="verify_sim">ยืนยันซิม</string>
+    <string name="unverified_sim">ยืนยันซิมนี้ก่อนใช้ข้อมูลประจำซิมที่บันทึกไว้</string>
+    <string name="notification_check_sim">ตรวจสอบค่าที่บันทึกไว้สำหรับ %1$s</string>
+    <string name="operation_in_progress">กำลังดำเนินการอื่นอยู่ โปรดลองอีกครั้งเมื่อเสร็จสิ้น</string>
+    <string name="wrong_card_session">ค่าที่บันทึกไว้เป็นของซิมอื่น</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">คืนค่าประเทศของแอปบน %1$s หรือไม่</string>
+    <string name="forget_legacy">ลบบันทึกการกู้คืนเดิม</string>
+    <string name="forget_legacy_body">ดำเนินการต่อเมื่อคุณกู้คืนซิมเดิมด้วยวิธีอื่นแล้วเท่านั้น บันทึกการกู้คืนของ %1$s ที่ยังไม่ผ่านการยืนยันจะถูกลบ ส่วนบันทึกของซิมอื่นจะยังคงอยู่</string>
+    <string name="saved_label_pending">ยังต้องคืนค่าชื่อเดิมที่แสดงของซิม</string>
+    <string name="action_apply">ใช้</string>
+    <string name="result_show">ดูผลลัพธ์</string>
+    <string name="error_restore_pending_first">ยังไม่ยืนยันผลการเขียนครั้งก่อนบนซิมนี้ โปรดคืนค่าก่อน</string>
+    <string name="error_original_country_unavailable">ระบุประเทศเดิมไม่ได้ โปรดรอให้ซิมโหลดเสร็จแล้วลองอีกครั้ง</string>
+    <string name="error_original_display_name_unavailable">บันทึกชื่อซิมและแหล่งที่มาของชื่อไม่ได้ โปรดปิดการแทนที่ชื่อผู้ให้บริการหรือลองอีกครั้ง</string>
+    <string name="result_label_restored">คืนค่าชื่อที่แสดงของซิมแล้ว</string>
+    <string name="result_disguise_ims_unconfirmed">การจำลองทำงานอยู่ · ยังไม่ยืนยันสถานะ IMS</string>
 </resources>

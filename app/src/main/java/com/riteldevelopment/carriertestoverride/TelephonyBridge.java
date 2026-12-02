@@ -17,9 +17,6 @@ final class TelephonyBridge {
     private static final String SUB_INTERFACE_NAME = "com.android.internal.telephony.ISub";
     private static final String METHOD_NAME = "setCarrierTestOverride";
 
-    /** How long the IMS stack is left down before being re-enabled. */
-    private static final long IMS_RESTART_SETTLE_MILLIS = 1500;
-
     private TelephonyBridge() {
     }
 
@@ -38,35 +35,57 @@ final class TelephonyBridge {
                 + "\nmethods=" + (matches.isEmpty() ? "<none>" : String.join(" | ", matches));
     }
 
-    static String applySimOverride(int subId, String mccMnc, String imsi, String carrierName)
+    static String applySimOverride(int subId, String mccMnc, String imsi, String carrierName,
+            String expectedFingerprint)
             throws Exception {
-        requireValidSubId(subId);
-        String numeric = requireMccMnc(mccMnc);
-        String testImsi = requireImsi(imsi);
-        String name = requireName(carrierName);
-        Method method = findCarrierOverrideMethod();
-        Object telephony = getTelephonyProxy();
+        String numeric;
+        String testImsi;
+        String name;
+        Method method;
+        Object telephony;
+        try {
+            requireValidSubId(subId);
+            numeric = requireMccMnc(mccMnc);
+            testImsi = requireImsi(imsi);
+            name = requireName(carrierName);
+            method = findCarrierOverrideMethod();
+            telephony = getTelephonyProxy();
+        } catch (Exception failure) {
+            throw new OperationReport.BeforeWriteException("SIM operator apply could not start", failure);
+        }
+        requireFingerprint(subId, expectedFingerprint);
         invoke(method, telephony, buildCarrierOverrideArguments(
                 method, subId, numeric, testImsi, name, name));
-        return "SIM identity: called " + signature(method)
-                + "\nsubId=" + subId + ", MCC/MNC=" + numeric + ", SPN/PNN=" + name
-                + "\nIMSI=" + testImsi + "; ICCID/GID/APN/privilege rules left untouched";
+        verifyOperator(numeric, name, () -> readSimOperator(subId), () -> readOperatorName(subId),
+                Thread::sleep);
+        verifySameCardAfterWrite(subId, expectedFingerprint);
+        return "SIM identity: verified MCC/MNC=" + numeric + " and operator name=" + name
+                + " on subId=" + subId + ". Test IMSI and PNN were submitted without independent readback.";
     }
 
-    static String restoreOriginal(int subId, String originalMccMnc, String originalSpn)
-            throws Exception {
-        requireValidSubId(subId);
-        String numeric = normalizeMccMnc(originalMccMnc);
-        String name = normalizeName(originalSpn);
-
-        Method method = findCarrierOverrideMethod();
-        Object telephony = getTelephonyProxy();
+    static String restoreOriginal(int subId, String originalMccMnc, String originalSpn,
+            String expectedFingerprint) throws Exception {
+        String numeric;
+        String name = originalSpn == null || originalSpn.isEmpty() ? null : originalSpn;
+        Method method;
+        Object telephony;
+        try {
+            requireValidSubId(subId);
+            numeric = requireMccMnc(originalMccMnc);
+            method = findCarrierOverrideMethod();
+            telephony = getTelephonyProxy();
+        } catch (Exception failure) {
+            throw new OperationReport.BeforeWriteException("Saved SIM operator could not be restored", failure);
+        }
+        requireFingerprint(subId, expectedFingerprint);
         invoke(method, telephony, buildCarrierOverrideArguments(
                 method, subId, numeric, null, null, name));
-        return "SIM identity: restored the visible operator info to the saved values"
-                + "\nsubId=" + subId + ", MCC/MNC=" + valueOrNull(numeric)
-                + ", SPN=" + valueOrNull(name)
-                + "\nPNN, IMSI, ICCID, GID, APN and privilege rules fall back to the real SIM records"
+        verifyOperator(numeric, name, () -> readSimOperator(subId), () -> readOperatorName(subId),
+                Thread::sleep);
+        verifySameCardAfterWrite(subId, expectedFingerprint);
+        return "SIM identity: verified the saved MCC/MNC=" + numeric + " on subId=" + subId
+                + (name != null ? " and operator name=" + name : ". No operator name was captured.")
+                + "\nRequested fallback to SIM records for the other test fields."
                 + "\nNote: AOSP has no separate clear API, so a reboot is the definitive restore.";
     }
 
@@ -88,45 +107,6 @@ final class TelephonyBridge {
         }
         matches.sort(Comparator.naturalOrder());
         return matches.isEmpty() ? "<no match for " + pattern + ">" : String.join("\n", matches);
-    }
-
-    /**
-     * Sets the override with no validation, for the diagnostic entry point only.
-     *
-     * <p>{@link #applySimOverride} refuses a null IMSI on purpose; this exists so {@link RuntimeProbe}
-     * can measure what each individual field does to the live IMS registration, which is how the
-     * fake IMSI was ruled out as the cause of the voice/SMS regression.</p>
-     */
-    static String overrideRaw(int subId, String mccMnc, String imsi, String name) throws Exception {
-        requireValidSubId(subId);
-        Method method = findCarrierOverrideMethod();
-        Object telephony = getTelephonyProxy();
-        invoke(method, telephony, buildCarrierOverrideArguments(
-                method, subId, mccMnc, imsi, name, name));
-        return "raw override: subId=" + subId + ", MCC/MNC=" + valueOrNull(mccMnc)
-                + ", IMSI=" + valueOrNull(imsi) + ", SPN/PNN=" + valueOrNull(name);
-    }
-
-    /**
-     * Asks the framework to re-evaluate the UICC profile for one subscription.
-     *
-     * <p>In AOSP this only re-runs carrier privilege evaluation
-     * ({@code UiccProfile.refresh()} posts {@code EVENT_CARRIER_PRIVILEGES_LOADED}); it does not
-     * re-read SIM records and does not re-register IMS. It is called after an identity change because
-     * it is the one documented companion to {@code setCarrierTestOverride}, not because it is
-     * sufficient on its own: measured on SM-S938B it does not bring IMS back. Kept only as a probe.</p>
-     */
-    static String refreshUiccProfile(int subId) throws Exception {
-        requireValidSubId(subId);
-        Class<?> iface = Class.forName(INTERFACE_NAME);
-        Method method;
-        try {
-            method = iface.getMethod("refreshUiccProfile", int.class);
-        } catch (NoSuchMethodException missing) {
-            return "refreshUiccProfile: unavailable on this build";
-        }
-        invoke(method, getTelephonyProxy(), new Object[]{subId});
-        return "refreshUiccProfile: ok for subId=" + subId;
     }
 
     /** Passed as the calling package for ISub reads; this code runs as uid 2000, which is that package. */
@@ -171,6 +151,21 @@ final class TelephonyBridge {
             // restore will decline to write it rather than guess a priority — see restoreDisplayName.
         }
         return new String[]{name.toString(), Integer.toString(source)};
+    }
+
+    static void requireFingerprint(int subId, String expected) throws OperationReport.BeforeWriteException {
+        try {
+            if (expected != null && !expected.isEmpty() && expected.equals(readSimFingerprint(subId))) return;
+        } catch (Exception unreadable) {
+            throw new OperationReport.BeforeWriteException("Cannot verify the selected SIM before writing", unreadable);
+        }
+        throw new OperationReport.BeforeWriteException("The selected SIM changed or is unavailable");
+    }
+
+    private static void verifySameCardAfterWrite(int subId, String expected) throws Exception {
+        if (!expected.equals(readSimFingerprint(subId))) {
+            throw new IllegalStateException("SIM identity changed before the write could be verified");
+        }
     }
 
     /**
@@ -218,13 +213,12 @@ final class TelephonyBridge {
         if (getter == null) {
             return null;
         }
-        // The trailing parameters are the calling package and feature id, and their count varies by
-        // version. Filling every String slot with the shell package works for both known shapes.
+        // The optional third string is an attribution tag. The shell has no declared tag for this read.
         Class<?>[] params = getter.getParameterTypes();
         Object[] args = new Object[params.length];
         args[0] = subId;
         for (int i = 1; i < args.length; i++) {
-            args[i] = params[i] == String.class ? SHELL_PACKAGE : null;
+            args[i] = i == 1 && params[i] == String.class ? SHELL_PACKAGE : null;
         }
         return invokeForResult(getter, getProxy("isub", SUB_INTERFACE_NAME), args);
     }
@@ -239,62 +233,111 @@ final class TelephonyBridge {
      *
      * <p>Never fatal — this runs inside a restore that has already succeeded.</p>
      */
-    static String restoreDisplayName(int subId, String name, int source) throws Exception {
+    static String restoreDisplayName(int subId, String name, int source, String expectedFingerprint)
+            throws Exception {
         requireValidSubId(subId);
-        String normalized = normalizeName(name);
-        if (normalized == null || source == DISPLAY_NAME_SOURCE_NONE) {
-            return "Display name: nothing was captured for this SIM, so it was left alone";
+        if (name == null || name.trim().isEmpty() || source == DISPLAY_NAME_SOURCE_NONE) {
+            throw new OperationReport.BeforeWriteException("The original display name or its source is unavailable");
         }
         Class<?> iface = Class.forName(SUB_INTERFACE_NAME);
         Method setter;
         try {
             setter = iface.getMethod("setDisplayNameUsingSrc", String.class, int.class, int.class);
         } catch (NoSuchMethodException missing) {
-            return "Display name: setDisplayNameUsingSrc is unavailable on this build";
+            throw new OperationReport.BeforeWriteException("Display name setter unavailable", missing);
         }
-        invoke(setter, getProxy("isub", SUB_INTERFACE_NAME),
-                new Object[]{normalized, subId, source});
-        return "Display name: restored to " + normalized + " (source=" + source + ")";
+        Object proxy = getProxy("isub", SUB_INTERFACE_NAME);
+        requireFingerprint(subId, expectedFingerprint);
+        Object updateCount = invokeForResult(setter, proxy, new Object[]{name, subId, source});
+        verifyDisplayName(name, source, updateCount, () -> readDisplayName(subId), Thread::sleep);
+        verifySameCardAfterWrite(subId, expectedFingerprint);
+        return "Display name: verified " + name + " (source=" + source + ")";
     }
 
-    /** Whether IMS is registered for this subscription. False here is what "cannot call" looks like. */
+    interface DisplayNameReader { String[] read() throws Exception; }
+
+    static void verifyDisplayName(String name, int source, Object changed, DisplayNameReader reader,
+            Pause pause) throws Exception {
+        for (int sample = 0; sample <= READBACK_RETRIES; sample++) {
+            String[] observed = reader.read();
+            if (observed != null && observed.length == 2 && name.equals(observed[0])
+                    && Integer.toString(source).equals(observed[1])) return;
+            if (sample < READBACK_RETRIES) pause.sleep(READBACK_INTERVAL_MILLIS);
+        }
+        throw new IllegalStateException("Display name/source could not be verified after setter returned " + changed);
+    }
+
+    /** Registration alone does not prove voice capability or working calls. */
     static boolean isImsRegistered(int subId) throws Exception {
         Class<?> iface = Class.forName(INTERFACE_NAME);
         Method method = iface.getMethod("isImsRegistered", int.class);
         return (Boolean) method.invoke(getTelephonyProxy(), subId);
     }
 
-    /**
-     * Tears the IMS stack down and brings it back for one slot.
-     *
-     * <p>Written as a candidate fix for the post-restore deregistration, on the theory that Samsung's
-     * IMS service picks a per-slot MNO profile ({@code CU_CN}, {@code Vodafone_GB}, …) from the carrier
-     * identity and does not re-pick it when the identity is put back. Measured on SM-S938B the theory
-     * does not hold up: the stack comes back still deregistered. Reinitializing the SIM recovered it
-     * on that device. Kept only as a probe, so the negative result stays reproducible;
-     * never invoked by restore.</p>
-     *
-     * <p>Takes a slot index, not a subId: {@code disableIms}/{@code enableIms} are addressed per modem.</p>
-     */
-    static String restartIms(int slotIndex) throws Exception {
-        if (slotIndex < 0) {
-            throw new IllegalArgumentException("Invalid slot index: " + slotIndex);
-        }
+    static boolean isImsVoiceAvailable(int subId) throws Exception {
         Class<?> iface = Class.forName(INTERFACE_NAME);
-        Method disable = iface.getMethod("disableIms", int.class);
-        Method enable = iface.getMethod("enableIms", int.class);
-        Object telephony = getTelephonyProxy();
-
-        invoke(disable, telephony, new Object[]{slotIndex});
-        // The stack needs a moment to actually tear down; re-enabling too eagerly is a no-op because
-        // the disable has not been processed yet, which shows up as "the fix did nothing".
-        try {
-            Thread.sleep(IMS_RESTART_SETTLE_MILLIS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+        Method available = iface.getMethod("isAvailable", int.class, int.class, int.class);
+        Class<?> capabilities = Class.forName("android.telephony.ims.feature.MmTelFeature$MmTelCapabilities");
+        int voice = capabilities.getField("CAPABILITY_TYPE_VOICE").getInt(null);
+        Class<?> registration = Class.forName("android.telephony.ims.stub.ImsRegistrationImplBase");
+        Object proxy = getTelephonyProxy();
+        Exception failure = null;
+        boolean queried = false;
+        for (String name : new String[]{"REGISTRATION_TECH_LTE", "REGISTRATION_TECH_IWLAN",
+                "REGISTRATION_TECH_CROSS_SIM", "REGISTRATION_TECH_NR"}) {
+            int technology;
+            try {
+                technology = registration.getField(name).getInt(null);
+            } catch (NoSuchFieldException unavailable) {
+                continue;
+            }
+            try {
+                queried = true;
+                if (Boolean.TRUE.equals(invokeForResult(available, proxy,
+                        new Object[]{subId, voice, technology}))) return true;
+            } catch (Exception unreadable) {
+                failure = unreadable;
+            }
         }
-        invoke(enable, telephony, new Object[]{slotIndex});
-        return "IMS restarted for slot " + slotIndex;
+        if (failure != null) throw failure;
+        if (!queried) throw new NoSuchFieldException("No supported IMS registration technology");
+        return false;
+    }
+
+    private static String readSimOperator(int subId) throws Exception {
+        return readOperatorProperty(subId, "getSimOperator");
+    }
+
+    private static String readOperatorName(int subId) throws Exception {
+        return readOperatorProperty(subId, "getSimOperatorName");
+    }
+
+    private static String readOperatorProperty(int subId, String property) throws Exception {
+        Class<?> manager = Class.forName("android.telephony.TelephonyManager");
+        Object instance = invokeForResult(manager.getMethod("getDefault"), null, new Object[0]);
+        return (String) invokeForResult(manager.getMethod(property, int.class),
+                instance, new Object[]{subId});
+    }
+
+    interface OperatorReader { String read() throws Exception; }
+    interface Pause { void sleep(long millis) throws InterruptedException; }
+    private static final int READBACK_RETRIES = 10;
+    private static final long READBACK_INTERVAL_MILLIS = 200;
+
+    static void verifyRestoredOperator(String expected, OperatorReader reader, Pause pause)
+            throws Exception {
+        verifyOperator(expected, null, reader, null, pause);
+    }
+
+    static void verifyOperator(String expected, String expectedName, OperatorReader numeric,
+            OperatorReader operatorName, Pause pause) throws Exception {
+        String validExpected = requireMccMnc(expected);
+        for (int sample = 0; sample <= READBACK_RETRIES; sample++) {
+            if (validExpected.equals(numeric.read()) &&
+                    (expectedName == null || expectedName.equals(operatorName.read()))) return;
+            if (sample < READBACK_RETRIES) pause.sleep(READBACK_INTERVAL_MILLIS);
+        }
+        throw new IllegalStateException("SIM operator readback did not confirm the requested identity; retry Restore");
     }
 
     private static Object getTelephonyProxy() throws Exception {
@@ -434,10 +477,6 @@ final class TelephonyBridge {
             throw new IllegalArgumentException("Carrier name must not be empty");
         }
         return normalized;
-    }
-
-    private static String valueOrNull(String value) {
-        return value == null ? "<null>" : value;
     }
 
     private static String signature(Method method) {

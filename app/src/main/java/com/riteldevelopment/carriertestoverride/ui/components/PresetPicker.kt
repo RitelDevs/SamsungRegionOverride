@@ -163,7 +163,7 @@ private fun PresetPickerDialog(
                 // Capped rather than weighted: the Column wraps its content inside a wrap-content dialog
                 // window, so there is no remaining space for a weight to claim.
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

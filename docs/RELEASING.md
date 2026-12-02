@@ -29,6 +29,13 @@ Before publishing:
 6. Publish the renamed APK plus its SHA-256 file from the exact tagged commit.
 7. Read the GitHub Release back and compare its tag, target commit, assets, sizes and digests.
 
+For changes to telephony writes or recovery, record the firmware, carrier and SIM slot used for release
+acceptance. On a designated test subscription, exercise each supported layer separately and together,
+then check the restored identity, SIM display name, the other subscription, incoming and outgoing
+calls with two-way audio, and any SMS behavior being claimed. Desktop and emulator tests cover app
+behavior. Carrier acceptance requires the device and network being reported. Complete Restore before
+uninstalling an instrumented build that owns a test session.
+
 Version 4 changed the application id from `com.riteldevelopment.carriertestoverride` to
 `com.ritelt.regionoverride`, so Android treats it as a separate app. Restore every version 3 disguise
 before uninstalling version 3; its snapshots and Shizuku grant do not migrate to version 4.

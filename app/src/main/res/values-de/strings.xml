@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Leerer Steckplatz</string>
     <string name="no_subscription">Kein Mobilfunktarif gefunden. Legen Sie eine SIM ein oder aktivieren Sie eine eSIM und lesen Sie erneut ein.</string>
-    <string name="not_data_sim">Apps lesen die SIM, über die mobile Daten laufen. Das ist %1$s, eine Tarnung auf %2$s wird also angewendet, bleibt für sie aber unsichtbar.</string>
+    <string name="not_data_sim">Android meldet %1$s als Daten-SIM. Apps, die diese SIM nutzen, können Änderungen an %2$s ignorieren.</string>
     <string name="sim_state_ready">BEREIT</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -151,7 +151,7 @@
     <string name="error_shizuku_not_granted">Die Shizuku-Berechtigung wurde nicht gewährt. Es wurde nichts geändert.</string>
     <string name="error_sim_changed">Diese subId gehört nun zu einer anderen SIM. Die alte Momentaufnahme wurde nicht auf die neue Karte geschrieben.</string>
     <string name="error_sim_identity_unavailable">Der SIM-Fingerabdruck konnte nicht geprüft werden. Starten Sie neu oder legen Sie die ursprüngliche SIM erneut ein, bevor Sie gespeicherte Wiederherstellungsdaten verwenden.</string>
-    <string name="error_sim_identity_unbound">Beim Erstellen dieser Momentaufnahme war kein SIM-Fingerabdruck verfügbar. Daher kann einer neu lesbaren Karte nicht automatisch vertraut werden. Starten Sie neu, um Kernüberschreibungen zu löschen, und löschen Sie vor einer neuen Sitzung den Speicher dieser App.</string>
+    <string name="error_sim_identity_unbound">Die ursprüngliche SIM für diesen Datensatz konnte nicht geprüft werden. Stelle sie unabhängig wieder her, bevor du den Datensatz verwirfst.</string>
     <string name="error_real_sim_identity_unavailable">Die echte MCC/MNC der SIM konnte nicht gespeichert werden, daher wurde die Netzwerkebene nicht angewendet. Warten Sie, bis die SIM vollständig geladen ist, oder starten Sie neu.</string>
 
     <string name="notification_unknown_region">einer unbekannten Region</string>
@@ -167,4 +167,26 @@
     <string name="action_report_issue">Problem melden</string>
     <string name="diagnostic_title">Diagnose</string>
     <string name="error_open_github">GitHub konnte nicht geöffnet werden: %1$s</string>
+    <string name="result_restore_voice_unverified">Identität wiederhergestellt; ein- und ausgehende Anrufe testen</string>
+    <string name="error_restore_network_before_country">Stellen Sie die Netzwerkidentität wieder her, bevor Sie das App-Land ändern. Das Neuladen der Anbieterkonfiguration bei getarnter Netzwerkidentität kann Anrufe unterbrechen.</string>
+    <string name="dialog_apply_country_title">App-Land für %1$s anwenden?</string>
+    <string name="dialog_apply_country_body">Beim Wiederherstellen des App-Lands werden alle temporären CarrierConfig-Testwerte für %1$s gelöscht, auch die von anderen Tools.</string>
+    <string name="country_api_requirement">Für das App-Land ist Android 12 oder höher erforderlich.</string>
+    <string name="verify_sim">SIM prüfen</string>
+    <string name="unverified_sim">Prüfe diese SIM, bevor du ihre gespeicherten Identitätsdaten verwendest.</string>
+    <string name="notification_check_sim">Gespeicherte Überschreibungen für %1$s prüfen</string>
+    <string name="operation_in_progress">Ein anderer Vorgang läuft. Versuche es nach dessen Abschluss erneut.</string>
+    <string name="wrong_card_session">Die gespeicherte Überschreibung gehört zu einer anderen SIM.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">App-Land für %1$s wiederherstellen?</string>
+    <string name="forget_legacy">Alten Wiederherstellungsdatensatz verwerfen</string>
+    <string name="forget_legacy_body">Fahre erst fort, wenn du die ursprüngliche SIM unabhängig wiederhergestellt hast. Dadurch wird der ungeprüfte Wiederherstellungsdatensatz für %1$s gelöscht. Die Datensätze anderer SIMs bleiben erhalten.</string>
+    <string name="saved_label_pending">Der ursprüngliche SIM-Anzeigename muss noch wiederhergestellt werden.</string>
+    <string name="action_apply">Anwenden</string>
+    <string name="result_show">Ergebnis anzeigen</string>
+    <string name="error_restore_pending_first">Ein früherer Schreibvorgang auf dieser SIM ist unbestätigt. Stelle zuerst den ursprünglichen Zustand wieder her.</string>
+    <string name="error_original_country_unavailable">Das ursprüngliche Land konnte nicht ermittelt werden. Warte, bis die SIM geladen ist, und versuche es erneut.</string>
+    <string name="error_original_display_name_unavailable">Der SIM-Name und seine Quelle konnten nicht gespeichert werden. Deaktiviere das Überschreiben des Anbieternamens oder versuche es erneut.</string>
+    <string name="result_label_restored">SIM-Anzeigename wiederhergestellt</string>
+    <string name="result_disguise_ims_unconfirmed">Tarnung aktiv · IMS-Status unbestätigt</string>
 </resources>

@@ -23,11 +23,15 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Registered as a field because `registerForActivityResult` has to run before the activity is
-     * started. The result is not read: the next SIM scan asks the system what it is actually allowed to
-     * do, which is the answer that matters, and the app asks only once whichever way this goes.
+     * started. After a response, a fresh scan reads the effective notification permission and posts
+     * any missing reminder. The app asks only once whichever way this goes.
      */
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // Granting the permission does not reliably resume this activity again. Post the ongoing
+            // reminder immediately instead of waiting for another scan or an app restart.
+            viewModel.refreshSims()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Called before super.onCreate so the decor is laid out edge to edge from the first frame.
@@ -76,6 +80,10 @@ class MainActivity : ComponentActivity() {
                         onConfirmRestoreWithoutMarkers = viewModel::confirmRestoreWithoutMarkers,
                         onConfirmClearAll = viewModel::confirmClearAll,
                         onConfirmWipeData = viewModel::confirmWipeData,
+                        onConfirmDialog = viewModel::confirmDialog,
+                        onVerifySim = viewModel::verifySim,
+                        onForgetLegacy = viewModel::requestForgetLegacy,
+                        onDismissNotice = viewModel::dismissNotice,
                     ),
                 )
             }
@@ -107,16 +115,24 @@ class MainActivity : ComponentActivity() {
      * privileged operation a second time on a SIM that no longer has an override.
      */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action != ACTION_RESTORE) return
-        val subId = intent.getIntExtra(EXTRA_SUB_ID, -1)
-        intent.action = Intent.ACTION_MAIN
-        viewModel.restoreFromNotification(subId)
+        // MainActivity is the exported launcher. An arbitrary app can send it an explicit intent;
+        // only the non-exported alias used by our immutable PendingIntent may request a restore.
+        val incoming = intent ?: return
+        val component = incoming.component ?: return
+        val restore = NotificationRestoreContract.accepts(incoming.action, component.packageName, component.className, packageName)
+        if (!restore && !NotificationRestoreContract.views(incoming.action, component.packageName, component.className, packageName)) return
+        val subId = incoming.getIntExtra(EXTRA_SUB_ID, -1)
+        incoming.action = Intent.ACTION_MAIN
+        viewModel.openNotification(subId, restore, incoming.getStringExtra(EXTRA_CARD))
     }
 
     companion object {
         /** Set on the pending intent behind the notification's Restore action. */
         const val ACTION_RESTORE = "com.ritelt.regionoverride.action.RESTORE"
 
+        const val ACTION_VIEW_SIM = "com.ritelt.regionoverride.action.VIEW_SIM"
+
+        const val EXTRA_CARD = "com.ritelt.regionoverride.extra.CARD"
         const val EXTRA_SUB_ID = "com.ritelt.regionoverride.extra.SUB_ID"
     }
 }

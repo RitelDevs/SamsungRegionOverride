@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">空卡槽</string>
     <string name="no_subscription">找不到訂閱。請插入 SIM 卡或啟用 eSIM，然後重新掃描。</string>
-    <string name="not_data_sim">應用程式讀取的是承載行動數據的那張 SIM。目前是 %1$s，因此在 %2$s 上的偽裝會生效，但應用程式看不到。</string>
+    <string name="not_data_sim">Android 將%1$s標記為數據 SIM 卡。使用該訂閱的應用程式可能不會讀取對%2$s所做的變更。</string>
     <string name="sim_state_ready">就緒</string>
     <string name="sim_state_pin">需要 PIN</string>
     <string name="sim_state_puk">需要 PUK</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">未取得 Shizuku 權限。未進行任何變更。</string>
     <string name="error_sim_changed">此 subId 現在屬於另一張 SIM 卡。舊快照未寫入新卡。</string>
     <string name="error_sim_identity_unavailable">無法驗證 SIM 卡指紋。使用已儲存的還原資料前，請重新啟動手機或重新插入原本的 SIM 卡。</string>
-    <string name="error_sim_identity_unbound">擷取此快照時沒有可用的 SIM 卡指紋，因此無法自動信任現在才可讀取的卡。請重新啟動以清除核心覆寫，然後在開始新的工作階段前清除此應用程式的儲存資料。</string>
+    <string name="error_sim_identity_unbound">無法驗證這筆記錄對應的原 SIM 卡。請先自行確認原卡已還原，再忘記這筆記錄。</string>
     <string name="error_real_sim_identity_unavailable">無法儲存 SIM 卡的真實 MCC/MNC，因此未套用 SIM 電信業者層。請等候 SIM 卡完成載入或重新啟動手機。</string>
 
     <string name="notification_unknown_region">未知地區</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">回報問題</string>
     <string name="diagnostic_title">診斷資訊</string>
     <string name="error_open_github">無法開啟 GitHub：%1$s</string>
+    <string name="result_restore_voice_unverified">身分已還原；請實測接聽和撥打電話</string>
+    <string name="error_restore_network_before_country">變更應用程式國家前，請先還原網路身分。偽裝網路身分時重新載入電信業者設定可能導致無法通話。</string>
+    <string name="dialog_apply_country_title">要在%1$s套用「應用程式國家/地區」嗎？</string>
+    <string name="dialog_apply_country_body">還原「應用程式國家/地區」會清除%1$s的所有暫時性 CarrierConfig 測試值，包括其他工具設定的值。</string>
+    <string name="country_api_requirement">「應用程式國家/地區」需要 Android 12 以上版本。</string>
+    <string name="verify_sim">驗證 SIM 卡</string>
+    <string name="unverified_sim">請先驗證這張 SIM 卡，再使用已儲存的身分資料。</string>
+    <string name="notification_check_sim">檢查%1$s已儲存的覆寫設定</string>
+    <string name="operation_in_progress">另一項操作正在執行，請在完成後再試一次。</string>
+    <string name="wrong_card_session">已儲存的覆寫設定屬於另一張 SIM 卡。</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">要還原%1$s的「應用程式國家/地區」嗎？</string>
+    <string name="forget_legacy">忘記舊還原記錄</string>
+    <string name="forget_legacy_body">請先自行確認原本的 SIM 卡已還原，再繼續。這會刪除%1$s未經驗證的還原記錄。其他 SIM 卡的記錄會保留。</string>
+    <string name="saved_label_pending">仍需還原 SIM 卡原本的顯示名稱。</string>
+    <string name="action_apply">套用</string>
+    <string name="result_show">查看結果</string>
+    <string name="error_restore_pending_first">上一次對這張 SIM 卡的寫入尚未確認，請先還原。</string>
+    <string name="error_original_country_unavailable">無法確定原本的國家/地區。請等 SIM 卡載入完畢後再試一次。</string>
+    <string name="error_original_display_name_unavailable">無法儲存 SIM 卡的顯示名稱及來源。請關閉電信業者名稱覆寫，或再試一次。</string>
+    <string name="result_label_restored">已還原 SIM 卡顯示名稱</string>
+    <string name="result_disguise_ims_unconfirmed">偽裝已生效 · IMS 狀態未確認</string>
 </resources>

@@ -18,6 +18,7 @@ final class PermissionHandshake {
     private final String token;
     private final Grant grant;
     private boolean attempted;
+    private volatile boolean closed;
     private volatile Throwable failure;
 
     PermissionHandshake(String token, Grant grant) {
@@ -27,7 +28,7 @@ final class PermissionHandshake {
 
     synchronized void acceptLine(String line) {
         String prefix = STATUS_PREFIX + token + ":";
-        if (!line.startsWith(prefix) || attempted) return;
+        if (closed || !line.startsWith(prefix) || attempted) return;
         attempted = true;
         try {
             int uid = Integer.parseInt(line.substring(prefix.length()));
@@ -40,6 +41,12 @@ final class PermissionHandshake {
         } catch (Exception error) {
             failure = error;
         }
+    }
+
+    void close() {
+        // Do not wait for a Binder call that may already be in flight. This gates late output
+        // arriving after the command host has timed out or been interrupted.
+        closed = true;
     }
 
     void throwIfFailed() {
@@ -69,12 +76,14 @@ final class PermissionHandshake {
     static void awaitPermissions(BooleanSupplier granted, LongSupplier clock, Sleeper sleeper)
             throws InterruptedException {
         long started = clock.getAsLong();
-        while (!granted.getAsBoolean()) {
+        while (true) {
+            boolean confirmed = granted.getAsBoolean();
             long remaining = TIMEOUT_MILLIS - (clock.getAsLong() - started);
             if (remaining <= 0) {
                 throw new IllegalStateException("Shell permission delegation was not confirmed within "
                         + TIMEOUT_MILLIS + " ms; no CarrierConfig write was attempted");
             }
+            if (confirmed) return;
             sleeper.sleep(Math.min(50L, remaining));
         }
     }

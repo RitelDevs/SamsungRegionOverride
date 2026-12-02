@@ -2,7 +2,7 @@
 
 Test device: Samsung SM-S938B, Android 16, One UI 8.5, dual China Unicom subscriptions. All destructive experiments used the non-default subscription and were restored afterwards.
 
-The UICC cycles below are historical controlled experiments, not the current Restore behavior. Restore no longer disables or cycles UICC; it observes IMS read-only for up to 15 seconds after clearing overrides.
+The UICC cycles below were historical controlled experiments. Current Restore leaves the SIM enabled state alone and samples IMS registration and voice capability for 15 seconds. An unreadable sample breaks the run of healthy readings, and observation continues. Three healthy final samples are required. Interruption leaves the observation unconfirmed. Actual calls require a separate test.
 
 ## Reproduced sequences
 
@@ -54,7 +54,7 @@ This project instead treats the feature as a short session and preserves an expl
 - writes are journaled before Binder mutation;
 - Country clear waits for its final reload;
 - Restore never disables or cycles UICC, even after the real Network identity is confirmed;
-- Restore observes IMS read-only for up to 15 seconds and reports recovery as unconfirmed if IMS remains unregistered or unavailable;
+- Restore observes registration and voice capability for 15 seconds, requires stable final samples and leaves actual calls unverified;
 - after restoring the real identity, the user checks mobile service and, if needed, re-enables the SIM in Android Settings;
 - version 4.0.0 could leave UICC persistently disabled, and reboot alone does not re-enable it.
 

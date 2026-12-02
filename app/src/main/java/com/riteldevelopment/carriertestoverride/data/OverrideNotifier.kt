@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.riteldevelopment.carriertestoverride.MainActivity
+import com.riteldevelopment.carriertestoverride.NotificationRestoreContract
 import com.riteldevelopment.carriertestoverride.R
 import java.util.Locale
 
@@ -54,10 +55,7 @@ class OverrideNotifier(context: Context) {
      * merely wasteful: it re-triggers the heads-up, so the user would get the same banner repeatedly
      * for one action.
      */
-    private val posted = mutableMapOf<Int, String>()
-
-    /** The channel has been registered in this process; see [ensureChannel]. */
-    private var channelReady = false
+    // Each scan and notifier update, including the protected completion path, shares scanLock.
 
     /**
      * Brings the notifications in line with what the SIMs actually report.
@@ -66,8 +64,12 @@ class OverrideNotifier(context: Context) {
      * removed from the phone between scans — has its notification withdrawn instead of being left up
      * describing an override that is no longer there.
      */
-    fun sync(sims: List<SimInfo>) {
-        val live = sims.filter { it.disguised }
+    fun scanAndSync(scan: () -> SimScan): SimScan = synchronized(scanLock) {
+        scan().also { result -> if (result is SimScan.Success) sync(result.sims) }
+    }
+
+    private fun sync(sims: List<SimInfo>) {
+        val live = sims.filter { it.disguised || it.needsVerification || it.flags.displayNamePending }
         val liveIds = live.mapTo(HashSet()) { it.subId }
 
         // Read back from the system rather than trusting `posted`: this object is created per view
@@ -117,6 +119,7 @@ class OverrideNotifier(context: Context) {
      */
     private fun fingerprint(sim: SimInfo): String = listOf(
         sim.slotIndex,
+        sim.cardFingerprint, sim.needsVerification, sim.flags.uncertain, sim.flags.displayNamePending,
         sim.operatorNumeric,
         sim.operatorName,
         sim.countryIso,
@@ -140,24 +143,27 @@ class OverrideNotifier(context: Context) {
         val real = describeRegion(sim.realCountryIso, sim.realOperatorName).ifEmpty { unknown }
         val simName = appContext.getString(R.string.sim_number, sim.slotIndex + 1)
 
+        val verifiedLayers = sim.disguised && !sim.flags.uncertain
+        val title = if (verifiedLayers) appContext.getString(R.string.notification_title, disguise)
+            else appContext.getString(R.string.notification_check_sim, simName)
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(appContext.getString(R.string.notification_title, disguise))
-            .setContentText(appContext.getString(R.string.notification_real_identity, simName, real))
-            .setSubText(layerSummary(sim))
-            .setShortCriticalText(chipText(sim))
+            .setContentTitle(title)
+            .setContentText(if (verifiedLayers) appContext.getString(R.string.notification_real_identity, simName, real) else simName)
+            .setSubText(if (verifiedLayers) layerSummary(sim) else null)
+            .setShortCriticalText(if (verifiedLayers) chipText(sim) else null)
             .setRequestPromotedOngoing(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setColor(ACCENT_COLOR)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setContentIntent(activityIntent(sim.subId, restore = false))
+            .setContentIntent(activityIntent(sim, restore = false))
             .addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_notification,
-                    appContext.getString(R.string.action_restore_now),
-                    activityIntent(sim.subId, restore = true),
+                    appContext.getString(if (sim.needsVerification) R.string.verify_sim else R.string.action_restore_now),
+                    activityIntent(sim, restore = !sim.needsVerification),
                 ).build()
             )
             .build()
@@ -197,11 +203,14 @@ class OverrideNotifier(context: Context) {
      * already running — and the user ends up looking at the result, which for an operation that can fail
      * is where they should be looking anyway.
      */
-    private fun activityIntent(subId: Int, restore: Boolean): PendingIntent {
+    private fun activityIntent(sim: SimInfo, restore: Boolean): PendingIntent {
+        val subId = sim.subId
         val intent = Intent(appContext, MainActivity::class.java)
-            .setAction(if (restore) MainActivity.ACTION_RESTORE else Intent.ACTION_MAIN)
+            .setAction(if (restore) MainActivity.ACTION_RESTORE else MainActivity.ACTION_VIEW_SIM)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(MainActivity.EXTRA_SUB_ID, subId)
+            .putExtra(MainActivity.EXTRA_CARD, sim.cardFingerprint)
+        intent.setClassName(appContext, NotificationRestoreContract.COMPONENT_CLASS)
         // Distinct request codes, or the two intents for one SIM would be treated as the same pending
         // intent and the second would silently reuse the first one's extras and action.
         val requestCode = subId * 2 + if (restore) 1 else 0
@@ -243,7 +252,6 @@ class OverrideNotifier(context: Context) {
      */
     private fun ensureChannel() {
         if (channelReady) return
-        channelReady = true
         val channel = NotificationChannel(
             CHANNEL_ID,
             appContext.getString(R.string.notification_channel_name),
@@ -257,10 +265,13 @@ class OverrideNotifier(context: Context) {
         runCatching {
             appContext.getSystemService(NotificationManager::class.java)
                 ?.createNotificationChannel(channel)
-        }
+        }.onSuccess { channelReady = true }
     }
 
     private companion object {
+        private val scanLock = Any()
+        private val posted = mutableMapOf<Int, String>()
+        private var channelReady = false
         const val TAG = "OverrideNotifier"
 
         const val CHANNEL_ID = "override_live"

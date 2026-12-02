@@ -1,380 +1,267 @@
 package com.riteldevelopment.carriertestoverride.data
 
-import com.riteldevelopment.carriertestoverride.CarrierOverrideUserService
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
+import com.riteldevelopment.carriertestoverride.OperationReport
+import com.riteldevelopment.carriertestoverride.OperationReport.Layer
 import com.riteldevelopment.carriertestoverride.R
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** The region the user is asking the two layers to report. */
-data class RegionTarget(
-    val mccMnc: String,
-    val countryIso: String,
-    val carrierName: String,
-) {
-    /**
-     * A syntactically valid test IMSI derived from the target network, padded to 15 digits. The
-     * subscriber part is deliberately constant — nothing reads it except the SIM identity layer's own
-     * plausibility check.
-     */
-    val testImsi: String
-        get() = buildString {
-            append(mccMnc)
-            while (length < 14) append('0')
-            append('1')
-        }
+/** Inputs for the two independently selectable telephony layers. */
+data class RegionTarget(val mccMnc: String, val countryIso: String, val carrierName: String) {
+    val testImsi: String get() = mccMnc.padEnd(14, '0') + '1'
 }
 
-/** Which of the two layers an operation should touch. */
-data class LayerSelection(
-    val simIdentity: Boolean,
-    val appCountry: Boolean,
-    val carrierNameOverride: Boolean,
-) {
+data class LayerSelection(val simIdentity: Boolean, val appCountry: Boolean, val carrierNameOverride: Boolean) {
     val none: Boolean get() = !simIdentity && !appCountry
 }
 
-/** Stored live or pending state determines whether the real Network identity was restored. */
-internal fun networkMayBeLive(flags: OverrideStore.Flags): Boolean =
-    flags.simIdentity || flags.simPending
+internal fun networkMayBeLive(flags: OverrideStore.Flags): Boolean = flags.simIdentity || flags.simPending
+internal fun requiresNetworkRestoreBeforeApply(flags: OverrideStore.Flags, layers: LayerSelection): Boolean =
+    layers.appCountry && networkMayBeLive(flags)
 
-/** What kind of privileged operation ran, used only for wording progress and results. */
 enum class OperationKind { APPLY, RESTORE, CLEAR_ALL, REFRESH_APPS }
 
-/**
- * The outcome of one privileged operation.
- *
- * [simLayerFailed] and [countryLayerFailed] are recovered by matching the report the Java UserService
- * produces. That is a string contract rather than a typed one, but not a fragile one: the markers are
- * the very constants the service writes, so the two sides cannot drift apart silently. Making it typed
- * would mean revising the AIDL surface, which costs a re-validation of the privileged path on real
- * hardware and buys nothing the compiler is not already checking.
- */
 data class OperationOutcome(
     val kind: OperationKind,
     val subId: Int,
     val message: String,
-    /** The runtime capability dump, or null for operations whose success does not depend on one. */
     val probe: String?,
     val isError: Boolean,
-    val simLayerFailed: Boolean,
-    val countryLayerFailed: Boolean,
-    /**
-     * The apply landed and IMS was observed unregistered during the post-apply window.
-     *
-     * Not a failure — every layer the user asked for is in place — but the single most consequential
-     * thing the operation can report, so it is lifted out of the detail text and into the headline
-     * rather than left for whoever expands the report.
-     */
+    val simLayerFailed: Boolean = false,
+    val countryLayerFailed: Boolean = false,
     val imsUnregistered: Boolean = false,
-    /** The overrides were removed, but automatic IMS recovery was skipped, unavailable or unconfirmed. */
     val imsRecoveryUnconfirmed: Boolean = false,
-) {
-    /**
-     * Whether the privileged service ran far enough to report on the layers at all.
-     *
-     * Layer flags may only be reconciled when this is true. A failure *before* the service runs — a
-     * dead binder, a refused bind, an exception on the way in — carries no per-layer marker, and
-     * "no failure marker" must not be read as "that layer succeeded". Read that way, a restore that
-     * never happened clears the flags and the tool forgets a live override is still on the SIM.
-     */
-    val reportedLayers: Boolean
-        get() = !isError || simLayerFailed || countryLayerFailed
-}
+    val receipt: OperationReport? = null,
+)
 
-/**
- * Runs the privileged operations end to end: hold up the instrumented process, wait for Shizuku, get
- * permission, bind the shell-identity service, call it, then reconcile the local layer flags.
- */
-class OverrideRepository(
-    private val shizuku: ShizukuController,
-    private val host: InstrumentationHost,
+/** A connection and a live subscription scan can be substituted in end-to-end journal tests. */
+class OverrideRepository internal constructor(
     private val store: OverrideStore,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val scan: (Int, String) -> SimScan,
+    private val connectService: suspend ((Stage) -> Unit) -> ICarrierOverrideService,
+    private val attachCountryHost: suspend (ICarrierOverrideService) -> Unit,
+    private val io: CoroutineDispatcher,
+    private val afterTelephonyChange: () -> Unit,
 ) {
+    constructor(
+        shizuku: ShizukuController,
+        host: InstrumentationHost,
+        store: OverrideStore,
+        sims: SimRepository,
+        io: CoroutineDispatcher = Dispatchers.IO,
+        afterTelephonyChange: () -> Unit = {},
+    ) : this(
+        store,
+        { id, fingerprint -> sims.scan { observedId -> fingerprint.takeIf { id == observedId } } },
+        { stage ->
+            stage(Stage.SHIZUKU)
+            shizuku.awaitBinder()
+            shizuku.requireModernApi()
+            stage(Stage.PERMISSION)
+            if (!shizuku.requestPermission()) throw OverrideException(R.string.error_shizuku_not_granted)
+            stage(Stage.BINDING)
+            shizuku.bindService()
+        },
+        { service ->
+            val binder = host.ensureBound()
+            withContext(io) { service.setInstrumentationHost(binder) }
+        },
+        io,
+        afterTelephonyChange,
+    )
 
-    /** Reported as the operation walks through its preconditions, so the UI can narrate the wait. */
-    enum class Stage { HOST, SHIZUKU, PERMISSION, BINDING, RUNNING }
+    enum class Stage { SHIZUKU, PERMISSION, BINDING, HOST, RUNNING }
 
-    suspend fun apply(
-        sim: SimInfo,
-        target: RegionTarget,
-        layers: LayerSelection,
-        onStage: (Stage) -> Unit,
-    ): OperationOutcome {
-        if (store.hasLegacyUnboundState(sim.subId)) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
-        val service = connect(onStage)
-        val fingerprint = withContext(io) {
-            runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
-        }
-        if (store.hasFingerprint(sim.subId) && fingerprint == null) {
-            throw OverrideException(R.string.error_sim_identity_unavailable)
-        }
-        if (store.fingerprintWasUnavailable(sim.subId) && fingerprint != null) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
-        val replacedCard = store.prepareForApply(sim.subId, fingerprint)
-        // Bind the recovery state before writing any snapshot. Without this marker, a process death or
-        // validation failure between the first snapshot and the old marker position would make state
-        // created by this version indistinguishable from an unsafe legacy migration on the next run.
-        if (fingerprint == null) store.markFingerprintUnavailable(sim.subId)
-
-        // Capture every real field before the first layer, regardless of which layer this operation
-        // selects. Otherwise Network-first can make a later Country apply save the fake country as the
-        // original. A changed card intentionally starts from what the replacement reports now.
-        val realNumeric = if (replacedCard) sim.operatorNumeric else sim.realOperatorNumeric
-        val realName = if (replacedCard) sim.operatorName else sim.realOperatorName
-        val realCountry = if (replacedCard) sim.countryIso else sim.realCountryIso
-        store.captureSimSnapshot(sim.subId, realNumeric, realName)
-        store.captureCountrySnapshot(
-            sim.subId,
-            realCountry.ifEmpty { countryIsoForMccMnc(realNumeric) },
-        )
-        if (layers.simIdentity && !store.hasSimSnapshot(sim.subId)) {
-            throw OverrideException(R.string.error_real_sim_identity_unavailable)
-        }
-        // The display name is the one original this app cannot read for itself — it needs
-        // READ_PHONE_STATE, which only the shell service holds. So it is captured here: after the
-        // service exists, and still before a single byte of override has been written.
-        if (replacedCard || !sim.flags.any) captureDisplayName(service, sim.subId)
-        // Synchronous and immediately before the Binder write. If either process dies after a layer
-        // lands but before the long report returns, the next launch still errs toward Restore.
-        store.markApplyPending(sim.subId, layers.simIdentity, layers.appCountry)
-        onStage(Stage.RUNNING)
-        return runOperation(
-            kind = OperationKind.APPLY,
-            subId = sim.subId,
-            service = service,
-            reconcile = { outcome ->
-                if (outcome.reportedLayers) {
-                    val simSucceeded = layers.simIdentity && !outcome.simLayerFailed
-                    val countrySucceeded = layers.appCountry && !outcome.countryLayerFailed
-                    store.finishApply(
-                        subId = sim.subId,
-                        simAttempted = layers.simIdentity,
-                        simSucceeded = simSucceeded,
-                        countryAttempted = layers.appCountry,
-                        countrySucceeded = countrySucceeded,
-                    )
-                }
-            },
-        ) {
-            it.applyRegionOverride(
-                sim.subId,
-                target.mccMnc,
-                target.testImsi,
-                target.carrierName,
-                target.countryIso.lowercase(Locale.ROOT),
-                layers.simIdentity,
-                layers.appCountry,
-                layers.carrierNameOverride,
+    suspend fun apply(sim: SimInfo, target: RegionTarget, layers: LayerSelection, onStage: (Stage) -> Unit): OperationOutcome {
+        if (layers.none) throw OverrideException(R.string.error_enable_layer)
+        return withSession(sim, layers.appCountry, onStage) { session ->
+            val id = sim.subId
+            val current = session.current
+            val before = store.flags(id)
+            if (before.uncertain) throw OverrideException(R.string.error_restore_pending_first)
+            if (requiresNetworkRestoreBeforeApply(before, layers)) throw networkRestoreRequired()
+            if (layers.simIdentity && !current.isReady) throw OverrideException(
+                R.string.error_network_needs_ready, current.displayName, current.stateLabel,
             )
-        }
-    }
-
-    suspend fun restore(
-        sim: SimInfo,
-        restoreSimIdentity: Boolean,
-        clearAppCountry: Boolean,
-        onStage: (Stage) -> Unit,
-    ): OperationOutcome {
-        if (store.hasLegacyUnboundState(sim.subId)) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
-        val service = connect(onStage)
-        val fingerprint = withContext(io) {
-            runCatching { service.readSimFingerprint(sim.subId) }.getOrNull()
-        }
-        if (store.hasFingerprint(sim.subId) && fingerprint == null) {
-            throw OverrideException(R.string.error_sim_identity_unavailable)
-        }
-        if (store.fingerprintWasUnavailable(sim.subId) && fingerprint != null) {
-            throw OverrideException(R.string.error_sim_identity_unbound)
-        }
-        if (!store.fingerprintMatches(sim.subId, fingerprint)) {
-            throw OverrideException(R.string.error_sim_changed)
-        }
-        val snapshot = store.snapshot(sim.subId)
-        val flagsBefore = store.flags(sim.subId)
-        onStage(Stage.RUNNING)
-        return runOperation(
-            kind = OperationKind.RESTORE,
-            subId = sim.subId,
-            service = service,
-            reconcile = { outcome ->
-                // Guarded: a binder-level failure reports no layer at all, and clearing the flags on
-                // that would make the tool forget live overrides are still on the SIM.
-                if (outcome.reportedLayers) {
-                    store.setFlags(
-                        subId = sim.subId,
-                        simIdentity = if (restoreSimIdentity && !outcome.simLayerFailed) false else null,
-                        appCountry = if (clearAppCountry && !outcome.countryLayerFailed) false else null,
-                    )
+            if (layers.simIdentity && !before.any && current.operatorNumeric == target.mccMnc) {
+                throw OverrideException(R.string.error_target_already_reported)
+            }
+            if (layers.appCountry) requireSuccess(session.service.checkCountryAvailable(false))
+            if (!before.any) {
+                store.beginCapture(id)
+                store.captureSimSnapshot(id, current.operatorNumeric, current.operatorName)
+                store.captureCountrySnapshot(id, current.countryIso.ifBlank { countryIsoForMccMnc(current.operatorNumeric) })
+                val label = session.service.readDisplayName(id)
+                store.captureDisplayNameSnapshot(id, label?.getOrNull(0),
+                    label?.getOrNull(1)?.toIntOrNull() ?: OverrideStore.DISPLAY_NAME_SOURCE_NONE)
+            }
+            if (layers.simIdentity && !store.hasSimSnapshot(id)) throw OverrideException(R.string.error_real_sim_identity_unavailable)
+            if (layers.appCountry && !store.hasCountrySnapshot(id)) throw OverrideException(R.string.error_original_country_unavailable)
+            val rename = layers.appCountry && layers.carrierNameOverride
+            val snapshot = store.snapshot(id)
+            if (rename && (snapshot.displayName.isNullOrBlank() || snapshot.displayNameSource < 0)) {
+                throw OverrideException(R.string.error_original_display_name_unavailable)
+            }
+            verifyCard(session.service, id, session.fingerprint)
+            store.markApplyPending(id, layers.simIdentity, layers.appCountry, rename)
+            receive(session, OperationKind.APPLY, layers.simIdentity, layers.appCountry) {
+                session.service.applyVerified(id, session.fingerprint, session.token, target.mccMnc,
+                    target.testImsi, target.carrierName, target.countryIso.lowercase(Locale.ROOT),
+                    layers.simIdentity, layers.appCountry, rename)
+            }.also { outcome ->
+                outcome.receipt?.let { report ->
+                    store.finishApply(id, layers.simIdentity, report.sim == Layer.SUCCESS,
+                        layers.appCountry, report.country == Layer.SUCCESS,
+                        simSkipped = report.sim == Layer.SKIPPED, countrySkipped = report.country == Layer.SKIPPED,
+                        previous = before)
                 }
-            },
-        ) {
-            it.restoreTransient(
-                sim.subId,
-                snapshot.mccMnc,
-                snapshot.operatorName,
-                // With no snapshot, fall back to what the SIM reports now; the instrumentation uses this
-                // only to warm Samsung's country cache before dropping the override.
-                snapshot.countryIso ?: sim.realCountryIso,
-                // No fallback for these two. An un-captured display name is left alone rather than
-                // guessed at, because the only value available to guess with is the overridden one.
-                snapshot.displayName,
-                snapshot.displayNameSource,
-                networkMayBeLive(flagsBefore),
-                restoreSimIdentity,
-                clearAppCountry,
-            )
+            }
         }
     }
 
-    suspend fun clearAllCarrierConfig(sim: SimInfo, onStage: (Stage) -> Unit): OperationOutcome {
-        val service = connect(onStage)
-        onStage(Stage.RUNNING)
-        return runOperation(
-            kind = OperationKind.CLEAR_ALL,
-            subId = sim.subId,
-            service = service,
-            reconcile = { outcome ->
-                if (!outcome.isError) {
-                    store.setFlags(subId = sim.subId, appCountry = false)
-                }
-            },
-        ) {
-            it.clearAllCarrierConfigOverrides(sim.subId)
+    suspend fun restore(sim: SimInfo, restoreSimIdentity: Boolean, clearAppCountry: Boolean, onStage: (Stage) -> Unit): OperationOutcome =
+        withSession(sim, clearAppCountry, onStage, restoreSimIdentity) { session ->
+            restoreLayers(session, restoreSimIdentity, clearAppCountry)
         }
+
+    private fun restoreLayers(session: Session, network: Boolean, country: Boolean): OperationOutcome {
+        val id = session.current.subId
+        val before = store.flags(id)
+        val snapshot = store.snapshot(id)
+        val restoreName = before.displayNamePending && (country || !before.appCountry && !before.appCountryPending)
+        if (!network && !country && !restoreName) throw OverrideException(R.string.error_enable_layer)
+        if (country && !network && networkMayBeLive(before)) throw networkRestoreRequired()
+        verifyCard(session.service, id, session.fingerprint)
+        store.markRestorePending(id, network, country)
+        val outcome = receive(session, OperationKind.RESTORE, network, country) {
+            session.service.restoreVerified(id, session.fingerprint, session.token, snapshot.mccMnc,
+                snapshot.operatorName, snapshot.countryIso, snapshot.displayName, snapshot.displayNameSource,
+                networkMayBeLive(before), network, country, restoreName)
+        }
+        outcome.receipt?.let {
+            store.finishRestore(id, before, it.sim, it.country, restoreName && it.displayNameRestored)
+        }
+        return outcome
     }
 
-    /**
-     * Stops, optionally wipes, and optionally relaunches the apps whose cached region this tool is
-     * trying to change. Touches no telephony state, so it deliberately does not reconcile layer flags.
-     */
-    suspend fun refreshApps(
-        packages: List<String>,
-        wipeMode: WipeMode,
-        relaunch: Boolean,
+    suspend fun clearAllCarrierConfig(sim: SimInfo, onStage: (Stage) -> Unit): OperationOutcome =
+        withSession(sim, true, onStage) { session ->
+            val id = sim.subId
+            val before = store.flags(id)
+            if (networkMayBeLive(before)) throw networkRestoreRequired()
+            requireSuccess(session.service.checkCountryAvailable(true))
+            if (before.any) {
+                val restored = restoreLayers(session, false, before.appCountry || before.appCountryPending)
+                if (restored.isError || store.flags(id).any) return@withSession restored
+            }
+            verifyCard(session.service, id, session.fingerprint)
+            val clean = store.flags(id)
+            store.markRestorePending(id, false, true)
+            receive(session, OperationKind.CLEAR_ALL, false, true) {
+                session.service.clearAllVerified(id, session.fingerprint, session.token)
+            }.also { result -> result.receipt?.let { store.finishRestore(id, clean, it.sim, it.country, false) } }
+        }
+
+    suspend fun refreshApps(packages: List<String>, wipeMode: WipeMode, relaunch: Boolean, onStage: (Stage) -> Unit): OperationOutcome =
+        operationLock.withLock {
+            val service = connectService(onStage)
+            onStage(Stage.RUNNING)
+            withContext(io + NonCancellable) {
+                val message = service.refreshTargetApps(packages.toTypedArray(), wipeMode.wireValue, relaunch)
+                OperationOutcome(OperationKind.REFRESH_APPS, -1, message, null, message.startsWith("ERROR:"))
+            }
+        }
+
+    private data class Session(val service: ICarrierOverrideService, val current: SimInfo, val fingerprint: String, val token: String)
+
+    /** Hold device-wide ownership from before snapshot capture until the final local recovery record is cleared. */
+    private suspend fun withSession(
+        requested: SimInfo,
+        country: Boolean,
         onStage: (Stage) -> Unit,
-    ): OperationOutcome {
-        val service = connect(onStage)
+        allowNetworkRecoveryWithoutHost: Boolean = false,
+        operation: (Session) -> OperationOutcome,
+    ): OperationOutcome = operationLock.withLock {
+        val service = connectService(onStage)
+        if (country) {
+            onStage(Stage.HOST)
+            try {
+                attachCountryHost(service)
+            } catch (ex: Exception) {
+                if (ex is kotlinx.coroutines.CancellationException || !allowNetworkRecoveryWithoutHost) throw ex
+                // Network recovery is independent. The service will report any unavailable Country step.
+            }
+        }
         onStage(Stage.RUNNING)
-        // No capability probe here: it would start the CarrierConfig instrumentation, and nothing this
-        // operation does depends on a telephony signature. Stopping an app cannot be unsupported.
-        return runOperation(
-            kind = OperationKind.REFRESH_APPS,
-            subId = -1,
-            service = service,
-            withProbe = false,
-        ) {
-            it.refreshTargetApps(packages.toTypedArray(), wipeMode.wireValue, relaunch)
+        withContext(io + NonCancellable) {
+            val id = requested.subId
+            val fingerprint = fingerprint(service, id)
+            val intended = requested.cardFingerprint ?: store.boundFingerprint(id)
+            if (intended != null && intended != fingerprint) throw OverrideException(R.string.error_sim_changed)
+            if (store.hasLegacyUnboundState(id)) throw OverrideException(R.string.error_sim_identity_unbound)
+            store.bindCard(id, fingerprint)
+            val token = store.ensureSessionToken(id)
+            requireSuccess(service.acquireSession(id, fingerprint, token))
+            try {
+                val current = when (val result = scan(id, fingerprint)) {
+                    is SimScan.Failure -> throw OverrideException(result.message)
+                    is SimScan.Success -> result.sims.firstOrNull { it.subId == id && it.slotIndex == requested.slotIndex }
+                        ?: throw OverrideException(R.string.error_sim_removed)
+                }
+                verifyCard(service, id, fingerprint)
+                operation(Session(service, current, fingerprint, token))
+            } finally {
+                try {
+                    if (!store.flags(id).any) {
+                        val release = service.releaseSession(id, fingerprint, token)
+                        requireSuccess(release)
+                        store.clearSessionToken(id, token)
+                    }
+                } finally {
+                    afterTelephonyChange()
+                }
+            }
         }
     }
 
-    /**
-     * Records the subscription's display name and name source, unless one is already on file.
-     *
-     * Failures are swallowed deliberately. This is the cosmetic half of restore, and a build that will
-     * not surrender the name should cost the user a wrong SIM label at worst — never a refused apply.
-     * The store is write-once, so a second apply over a live override cannot replace a good capture
-     * with the overridden name.
-     */
-    private suspend fun captureDisplayName(service: ICarrierOverrideService, subId: Int) {
-        if (store.hasDisplayNameSnapshot(subId)) return
-        val captured = withContext(io) {
-            runCatching { service.readDisplayName(subId) }.getOrNull()
-        } ?: return
-        store.captureDisplayNameSnapshot(
-            subId = subId,
-            displayName = captured.getOrNull(0),
-            source = captured.getOrNull(1)?.toIntOrNull() ?: OverrideStore.DISPLAY_NAME_SOURCE_NONE,
-        )
+    private fun receive(session: Session, kind: OperationKind, network: Boolean, country: Boolean, call: () -> Array<String>): OperationOutcome {
+        val id = session.current.subId
+        val probe = runCatching { session.service.inspectRuntime() }.getOrNull()
+        val report = try {
+            OperationReport.parse(call(), kind.name, id, network, country)
+        } catch (failure: Exception) {
+            // A transport failure cannot prove a write was skipped. Leave the write-ahead journal intact.
+            return OperationOutcome(kind, id, failure.message ?: failure.javaClass.simpleName, probe, true)
+        }
+        val simFailed = network && report.sim != Layer.SUCCESS
+        val countryFailed = country && report.country != Layer.SUCCESS
+        return OperationOutcome(kind, id, report.detail, probe, simFailed || countryFailed || !report.displayNameRestored,
+            simFailed, countryFailed, report.ims == OperationReport.Ims.UNREGISTERED,
+            report.ims == OperationReport.Ims.UNCONFIRMED, report)
     }
 
-    private suspend fun connect(onStage: (Stage) -> Unit): ICarrierOverrideService {
-        onStage(Stage.HOST)
-        host.ensureBound()
-
-        onStage(Stage.SHIZUKU)
-        shizuku.awaitBinder()
-        shizuku.requireModernApi()
-
-        onStage(Stage.PERMISSION)
-        if (!shizuku.requestPermission()) {
-            throw OverrideException(R.string.error_shizuku_not_granted)
-        }
-
-        onStage(Stage.BINDING)
-        return shizuku.bindService()
+    private fun requireSuccess(reason: String?) {
+        if (reason == null) throw IllegalStateException("Missing response from privileged service")
+        if (reason.isNotEmpty()) throw OverrideException(reason)
     }
 
-    /**
-     * Runs one privileged call and records what it did.
-     *
-     * `NonCancellable` is load-bearing, not caution. The privileged call is an uninterruptible binder
-     * round trip: cancelling the coroutine never stops the write, it only discards the answer. Under a
-     * plain `withContext(io)` a cancellation arriving mid-call — the screen being closed is enough,
-     * since `onCleared` cancels the job — threw away the outcome *after* the override had landed on the
-     * device, so nothing was ever written to the store and the tool forgot a live override existed.
-     *
-     * [reconcile] runs inside that same region for the same reason. Recording what landed has to be
-     * exactly as uncancellable as the landing was, and a caller doing it afterwards is a caller that
-     * can be cancelled in between.
-     */
-    private suspend fun runOperation(
-        kind: OperationKind,
-        subId: Int,
-        service: ICarrierOverrideService,
-        withProbe: Boolean = true,
-        reconcile: (OperationOutcome) -> Unit = {},
-        call: (ICarrierOverrideService) -> String,
-    ): OperationOutcome = withContext(io + NonCancellable) {
-        val probe = if (!withProbe) null else {
-            runCatching { service.inspectRuntime() }.getOrElse { "<binder call failed>" }
-        }
-        val message = try {
-            call(service)
-        } catch (throwable: Throwable) {
-            "ERROR: ${throwable.javaClass.name}: ${throwable.message.orEmpty()}"
-        }
-        val outcome = OperationOutcome(
-            kind = kind,
-            subId = subId,
-            message = message,
-            probe = probe,
-            isError = message.startsWith(ERROR_PREFIX) || message.contains("\n$ERROR_PREFIX"),
-            simLayerFailed = LAYER_FAILURE_MARKERS.sim.any(message::contains),
-            countryLayerFailed = LAYER_FAILURE_MARKERS.country.any(message::contains),
-            imsUnregistered = message.contains(CarrierOverrideUserService.VOICE_STOPPED),
-            imsRecoveryUnconfirmed = message.contains(
-                CarrierOverrideUserService.IMS_RECOVERY_UNCONFIRMED
-            ),
-        )
-        reconcile(outcome)
-        outcome
+    private fun fingerprint(service: ICarrierOverrideService, subId: Int): String =
+        service.readSimFingerprint(subId)?.takeIf { it.isNotBlank() }
+            ?: throw OverrideException(R.string.error_sim_identity_unavailable)
+
+    private fun verifyCard(service: ICarrierOverrideService, subId: Int, expected: String) {
+        if (fingerprint(service, subId) != expected) throw OverrideException(R.string.error_sim_changed)
     }
+
+    private fun networkRestoreRequired() = OverrideException(R.string.error_restore_network_before_country)
 
     private companion object {
-        const val ERROR_PREFIX = "ERROR:"
-
-        /** The very constants `CarrierOverrideUserService` emits when one layer throws. */
-        val LAYER_FAILURE_MARKERS = Markers(
-            sim = listOf(
-                CarrierOverrideUserService.SIM_LAYER_APPLY_FAILED,
-                CarrierOverrideUserService.SIM_LAYER_RESTORE_FAILED,
-            ),
-            country = listOf(
-                CarrierOverrideUserService.COUNTRY_LAYER_APPLY_FAILED,
-                CarrierOverrideUserService.COUNTRY_LAYER_RESTORE_FAILED,
-            ),
-        )
+        val operationLock = Mutex()
     }
-
-    private data class Markers(val sim: List<String>, val country: List<String>)
 }

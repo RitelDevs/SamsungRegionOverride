@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">空卡槽</string>
     <string name="no_subscription">未找到订阅。请插入 SIM 卡或启用 eSIM，然后重新扫描。</string>
-    <string name="not_data_sim">应用读取的是承载移动数据的那张 SIM。当前是 %1$s，因此在 %2$s 上的伪装会生效，但应用看不到。</string>
+    <string name="not_data_sim">Android 将%1$s标记为数据卡。使用该订阅的应用可能不会读取对%2$s所做的更改。</string>
     <string name="sim_state_ready">就绪</string>
     <string name="sim_state_pin">需要 PIN</string>
     <string name="sim_state_puk">需要 PUK</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">未获得 Shizuku 权限。未进行任何更改。</string>
     <string name="error_sim_changed">此 subId 现在属于另一张 SIM 卡。旧快照未写入新卡。</string>
     <string name="error_sim_identity_unavailable">无法验证 SIM 卡指纹。使用已保存的恢复数据前，请重启手机或重新插入原 SIM 卡。</string>
-    <string name="error_sim_identity_unbound">捕获此快照时没有可用的 SIM 卡指纹，因此无法自动信任现在才可读取的卡。请重启以清除核心覆盖，然后在开始新会话前清除此应用的存储数据。</string>
+    <string name="error_sim_identity_unbound">无法验证这条记录对应的原 SIM 卡。请先自行确认原卡已恢复，再忘记这条记录。</string>
     <string name="error_real_sim_identity_unavailable">无法保存 SIM 卡的真实 MCC/MNC，因此未应用 SIM 运营商层。请等待 SIM 卡完成加载或重启手机。</string>
 
     <string name="notification_unknown_region">未知地区</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">报告问题</string>
     <string name="diagnostic_title">诊断信息</string>
     <string name="error_open_github">无法打开 GitHub：%1$s</string>
+    <string name="result_restore_voice_unverified">身份已恢复；请实测接听和拨打电话</string>
+    <string name="error_restore_network_before_country">更改应用国家前，请先恢复网络身份。伪装网络身份时重新加载运营商配置可能导致无法通话。</string>
+    <string name="dialog_apply_country_title">要对%1$s应用“应用国家/地区”吗？</string>
+    <string name="dialog_apply_country_body">恢复“应用国家/地区”会清除%1$s的全部临时 CarrierConfig 测试值，包括其他工具设置的值。</string>
+    <string name="country_api_requirement">“应用国家/地区”需要 Android 12 或更高版本。</string>
+    <string name="verify_sim">验证 SIM 卡</string>
+    <string name="unverified_sim">请先验证这张 SIM 卡，再使用保存的身份信息。</string>
+    <string name="notification_check_sim">检查%1$s已保存的覆盖设置</string>
+    <string name="operation_in_progress">另一项操作正在进行，请在完成后重试。</string>
+    <string name="wrong_card_session">保存的覆盖设置属于另一张 SIM 卡。</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">要恢复%1$s的“应用国家/地区”吗？</string>
+    <string name="forget_legacy">忘记旧恢复记录</string>
+    <string name="forget_legacy_body">请先自行确认原 SIM 卡已恢复，再继续。这会删除%1$s未经验证的恢复记录。其他 SIM 卡的记录会保留。</string>
+    <string name="saved_label_pending">仍需恢复 SIM 卡原来的显示名称。</string>
+    <string name="action_apply">应用</string>
+    <string name="result_show">查看结果</string>
+    <string name="error_restore_pending_first">上一次对这张 SIM 卡的写入尚未确认，请先恢复。</string>
+    <string name="error_original_country_unavailable">无法确定原来的国家/地区。请等 SIM 卡加载完毕后重试。</string>
+    <string name="error_original_display_name_unavailable">无法保存 SIM 卡的显示名称及其来源。请关闭运营商名称覆盖或重试。</string>
+    <string name="result_label_restored">SIM 卡显示名称已恢复</string>
+    <string name="result_disguise_ims_unconfirmed">伪装已生效 · IMS 状态未确认</string>
 </resources>

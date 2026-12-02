@@ -25,6 +25,12 @@ import com.riteldevelopment.carriertestoverride.data.TargetApp
 import com.riteldevelopment.carriertestoverride.data.WipeMode
 import com.riteldevelopment.carriertestoverride.ui.DialogRequest
 import com.riteldevelopment.carriertestoverride.ui.theme.CarrierOverrideTheme
+import android.telephony.TelephonyManager
+import com.riteldevelopment.carriertestoverride.data.LayerSelection
+import com.riteldevelopment.carriertestoverride.data.OverrideStore
+import com.riteldevelopment.carriertestoverride.data.RegionTarget
+import com.riteldevelopment.carriertestoverride.data.SimInfo
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -135,5 +141,43 @@ class TargetAppsComponentsTest {
         compose.onAllNodes(isToggleable()).assertCountEquals(2)
         compose.onNode(hasText("Galaxy Store") and isToggleable()).assertIsOff().performClick().assertIsOn()
         compose.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test
+    fun dataEraseConfirmationNamesThePackageEvenWhenLabelsAreIdentical() {
+        val app = TargetApp("com.example.duplicate", "Store", installed = true)
+        val dialog = DialogRequest.ConfirmWipeData(listOf(app), relaunch = false)
+        compose.setContent {
+            CarrierOverrideTheme {
+                OverrideDialogs(dialog, true, {}, {}, {}, {}, {}, {}, {}, {})
+            }
+        }
+        compose.onNodeWithText(app.packageName, substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun countryConsentNamesTheSimAndCommitsOnlyAfterConfirmation() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val sim = SimInfo(1, 7, TelephonyManager.SIM_STATE_READY, "46001", "Carrier", "cn",
+            OverrideStore.Flags(false, false), OverrideStore.Snapshot(null, null, null, null, -1),
+            cardFingerprint = "chosen-card")
+        val apply = DialogRequest.ApplyCountry(sim, RegionTarget("23430", "gb", "EE"),
+            LayerSelection(false, true, true), null)
+        val restore = DialogRequest.RestoreCountry(sim, false)
+        var request by mutableStateOf<DialogRequest>(apply)
+        val confirmed = mutableListOf<DialogRequest>()
+        compose.setContent {
+            CarrierOverrideTheme {
+                OverrideDialogs(request, true, {}, {}, {}, { confirmed += it }, {}, {}, {}, {})
+            }
+        }
+        val simName = ctx.getString(R.string.sim_number, 2)
+        compose.onNodeWithText(ctx.getString(R.string.dialog_apply_country_body, simName)).assertIsDisplayed()
+        assertEquals(emptyList<DialogRequest>(), confirmed)
+        compose.onNodeWithText(ctx.getString(R.string.action_apply)).performClick()
+        compose.runOnIdle { request = restore }
+        compose.onNodeWithText(ctx.getString(R.string.dialog_restore_country_title, simName)).assertIsDisplayed()
+        compose.onNodeWithText(ctx.getString(R.string.action_restore_now)).performClick()
+        compose.runOnIdle { assertEquals(listOf(apply, restore), confirmed) }
     }
 }

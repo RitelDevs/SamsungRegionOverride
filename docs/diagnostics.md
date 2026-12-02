@@ -39,14 +39,23 @@ unregistered or unavailable; an unavailable sample does not prove registration f
 identifies **App country failed** or **SIM operator failed** when one layer fails, and **Operation failed**
 when both fail. Expand local details to distinguish an override failure from unconfirmed IMS recovery.
 
-- `VALIDATION` or `SHIZUKU_*`: reproduce the setup and permission state.
-- `SIM_LAYER` or `COUNTRY_LAYER`: compare the selected layer with the local operation detail.
-- `IMS` or `UNCONFIRMED`: ask for the before/after/restore IMS observations, not raw identifiers.
-- `OPERATION`: inspect the app version, stage and runtime availability first, then request a focused
-  reproduction on the affected firmware.
+- For `failure=VALIDATION`, check the selected SIM, original values and `shizuku` permission state.
+- For `failure=SIM_LAYER`, `COUNTRY_LAYER` or `MULTIPLE_LAYERS`, compare the requested layers with the
+  local operation details. `ERROR` means no requested layer succeeded. If one of two succeeded the
+  result is `PARTIAL`. A skipped layer keeps its previous state. An uncertain write requires recovery.
+- For `failure=DISPLAY_NAME`, the subscription label still needs attention. Retry Restore for that SIM.
+- For `failure=IMS`, ask for the before, after and restore observations. `ims=UNCONFIRMED` indicates
+  insufficient evidence of recovery. `UNKNOWN` can mean the service returned no usable observation.
+- For `failure=OPERATION`, inspect the app version, stage and runtime availability before requesting
+  a focused reproduction on the affected firmware.
 
 The IMS reports in issues [#3](https://github.com/Ritel-T/SamsungRegionOverride/issues/3) and
 [#4](https://github.com/Ritel-T/SamsungRegionOverride/issues/4) concern the global SIM operator override.
 If App country alone satisfies the target app, leaving SIM operator off may reduce exposure, but does
 not guarantee that IMS will remain registered. Do not report a successful override or a short healthy
 IMS sample as proof that the underlying IMS limitation is fixed.
+
+Restore diagnostics include `voice_calls=NOT_TESTED`. IMS registration and reported voice capability
+are observations, not an end-to-end call test. A report of calls failing until the SIM is manually
+disabled and enabled needs before/after voice-capability and call-failure evidence. Do not infer its
+root cause from the earlier unregistered-IMS reproduction. The app never cycles the SIM automatically.

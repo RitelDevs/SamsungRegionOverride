@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Empty slot</string>
     <string name="no_subscription">No subscription found. Insert a SIM or enable an eSIM, then rescan.</string>
-    <string name="not_data_sim">Apps read the SIM that carries mobile data. That is %1$s, so a disguise on %2$s will apply but stay invisible to them.</string>
+    <string name="not_data_sim">Android identifies %1$s as the data SIM. Apps that use that subscription may ignore changes to %2$s.</string>
     <string name="sim_state_ready">READY</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -151,7 +151,7 @@
     <string name="error_shizuku_not_granted">Shizuku permission was not granted. Nothing was changed.</string>
     <string name="error_sim_changed">This subId now belongs to a different SIM. Its old snapshot was not written to the new card.</string>
     <string name="error_sim_identity_unavailable">The SIM fingerprint could not be verified. Reboot or reinsert the original SIM before using saved restore data.</string>
-    <string name="error_sim_identity_unbound">No SIM fingerprint was available when this snapshot was captured, so a newly readable card cannot be trusted automatically. Reboot to clear core overrides, then clear this app\'s storage before a new session.</string>
+    <string name="error_sim_identity_unbound">The original SIM for this record could not be verified. Recover it independently before forgetting this record.</string>
     <string name="error_real_sim_identity_unavailable">The SIM\'s real MCC/MNC could not be saved, so the Network layer was not applied. Wait for the SIM to finish loading or reboot.</string>
 
     <string name="notification_unknown_region">an unknown region</string>
@@ -167,4 +167,26 @@
     <string name="action_report_issue">Report issue</string>
     <string name="diagnostic_title">Diagnostic</string>
     <string name="error_open_github">Could not open GitHub: %1$s</string>
+    <string name="result_restore_voice_unverified">Identity restored; test incoming and outgoing calls</string>
+    <string name="error_restore_network_before_country">Restore Network before changing App country. Reloading carrier configuration while Network is disguised can interrupt calls.</string>
+    <string name="dialog_apply_country_title">Apply App country to %1$s?</string>
+    <string name="dialog_apply_country_body">Restoring App country clears every transient CarrierConfig test value on %1$s, including values from other tools.</string>
+    <string name="country_api_requirement">App country requires Android 12 or later.</string>
+    <string name="verify_sim">Verify SIM</string>
+    <string name="unverified_sim">Verify this SIM before using its saved identity.</string>
+    <string name="notification_check_sim">Check saved overrides for %1$s</string>
+    <string name="operation_in_progress">Another operation is running. Try again when it finishes.</string>
+    <string name="wrong_card_session">The saved override belongs to another SIM.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">Restore App country on %1$s?</string>
+    <string name="forget_legacy">Forget old recovery record</string>
+    <string name="forget_legacy_body">Continue only after independently recovering the original SIM. This erases the unverified recovery record for %1$s. Other SIMs keep their records.</string>
+    <string name="saved_label_pending">The original SIM display name still needs restoring.</string>
+    <string name="action_apply">Apply</string>
+    <string name="result_show">Show result</string>
+    <string name="error_restore_pending_first">A previous write to this SIM is still unconfirmed. Restore it first.</string>
+    <string name="error_original_country_unavailable">The original country could not be determined. Wait for this SIM to load and try again.</string>
+    <string name="error_original_display_name_unavailable">The SIM label and its source could not be saved. Turn off the carrier name override or try again.</string>
+    <string name="result_label_restored">SIM display name restored</string>
+    <string name="result_disguise_ims_unconfirmed">Disguise active · IMS status unconfirmed</string>
 </resources>

@@ -165,6 +165,7 @@ private fun rememberElasticButtonClick(
     return remember(motion, scope, motionSpec) {
         {
             if (motion.clickAnimation?.isActive != true) {
+                currentOnClick.value()
                 motion.clickAnimation = scope.launch {
                     // Do not rely on the InteractionSource collector having observed Press yet. A quick
                     // tap can reach onClick first, so the click itself starts or joins the same expansion.
@@ -174,10 +175,6 @@ private fun rememberElasticButtonClick(
                     motion.expansionAnimation?.cancel()
                     motion.expansion.animateTo(0f, motionSpec)
 
-                    // Dialog dismissal and app launching can remove this composable immediately. Run
-                    // them only after both halves of the gesture have been drawn, or the return motion
-                    // is cancelled and the button appears to snap back to its resting width.
-                    currentOnClick.value()
                 }
             }
             Unit

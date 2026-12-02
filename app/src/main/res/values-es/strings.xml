@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Ranura vacía</string>
     <string name="no_subscription">No se encontró ninguna suscripción. Inserta una SIM o activa una eSIM y vuelve a buscar.</string>
-    <string name="not_data_sim">Las apps leen la SIM que lleva los datos móviles. Es %1$s, así que un disfraz en %2$s se aplicará pero seguirá siendo invisible para ellas.</string>
+    <string name="not_data_sim">Android identifica %1$s como la SIM de datos. Las aplicaciones que usan esa suscripción pueden ignorar los cambios en %2$s.</string>
     <string name="sim_state_ready">LISTA</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -152,7 +152,7 @@
     <string name="error_shizuku_not_granted">No se concedió el permiso de Shizuku. No se cambió nada.</string>
     <string name="error_sim_changed">Este subId ahora pertenece a otra SIM. La instantánea anterior no se escribió en la nueva tarjeta.</string>
     <string name="error_sim_identity_unavailable">No se pudo verificar la huella de la SIM. Reinicia o vuelve a insertar la SIM original antes de usar los datos de restauración guardados.</string>
-    <string name="error_sim_identity_unbound">No había ninguna huella de SIM disponible al capturar esta instantánea, por lo que no se puede confiar automáticamente en una tarjeta que ahora sea legible. Reinicia para borrar las sustituciones principales y elimina el almacenamiento de esta aplicación antes de iniciar otra sesión.</string>
+    <string name="error_sim_identity_unbound">No se ha podido verificar la SIM original de este registro. Recupérala por otros medios antes de olvidar el registro.</string>
     <string name="error_real_sim_identity_unavailable">No se pudo guardar el MCC/MNC real de la SIM, por lo que no se aplicó la capa Red. Espera a que la SIM termine de cargarse o reinicia.</string>
 
     <string name="notification_unknown_region">una región desconocida</string>
@@ -168,4 +168,26 @@
     <string name="action_report_issue">Informar de un problema</string>
     <string name="diagnostic_title">Diagnóstico</string>
     <string name="error_open_github">No se pudo abrir GitHub: %1$s</string>
+    <string name="result_restore_voice_unverified">Identidad restaurada; prueba llamadas entrantes y salientes</string>
+    <string name="error_restore_network_before_country">Restaura la identidad de red antes de cambiar el país de las apps. Recargar la configuración del operador con la red simulada puede interrumpir las llamadas.</string>
+    <string name="dialog_apply_country_title">¿Aplicar el país de las aplicaciones a %1$s?</string>
+    <string name="dialog_apply_country_body">Al restaurar el país de las aplicaciones se borran todos los valores de prueba temporales de CarrierConfig de %1$s, incluidos los de otras herramientas.</string>
+    <string name="country_api_requirement">El país de las aplicaciones requiere Android 12 o posterior.</string>
+    <string name="verify_sim">Verificar SIM</string>
+    <string name="unverified_sim">Verifica esta SIM antes de usar su identidad guardada.</string>
+    <string name="notification_check_sim">Revisar los ajustes guardados de %1$s</string>
+    <string name="operation_in_progress">Hay otra operación en curso. Vuelve a intentarlo cuando termine.</string>
+    <string name="wrong_card_session">El ajuste guardado pertenece a otra SIM.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">¿Restaurar el país de las aplicaciones en %1$s?</string>
+    <string name="forget_legacy">Olvidar el registro de recuperación anterior</string>
+    <string name="forget_legacy_body">Continúa solo si ya has recuperado la SIM original por otros medios. Se eliminará el registro de recuperación sin verificar de %1$s. Se conservarán los registros de las demás SIM.</string>
+    <string name="saved_label_pending">Falta restaurar el nombre original de la SIM.</string>
+    <string name="action_apply">Aplicar</string>
+    <string name="result_show">Ver resultado</string>
+    <string name="error_restore_pending_first">Hay una escritura anterior sin confirmar en esta SIM. Restáurala primero.</string>
+    <string name="error_original_country_unavailable">No se ha podido determinar el país original. Espera a que se cargue la SIM y vuelve a intentarlo.</string>
+    <string name="error_original_display_name_unavailable">No se han podido guardar el nombre de la SIM y su origen. Desactiva la sustitución del nombre del operador o vuelve a intentarlo.</string>
+    <string name="result_label_restored">Nombre de la SIM restaurado</string>
+    <string name="result_disguise_ims_unconfirmed">Disfraz activo · Estado de IMS sin confirmar</string>
 </resources>

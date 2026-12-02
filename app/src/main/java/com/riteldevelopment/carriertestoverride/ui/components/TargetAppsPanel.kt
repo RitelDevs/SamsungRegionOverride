@@ -165,8 +165,10 @@ fun TargetAppsPanel(
                             )
                         }
                         ListItem(
-                            supportingContent = if (app.installed) null else {
-                                { Text(stringResource(R.string.badge_absent)) }
+                            supportingContent = when {
+                                !app.installed -> { { Text(stringResource(R.string.badge_absent)) } }
+                                apps.count { it.label == app.label } > 1 -> { { Text(app.packageName) } }
+                                else -> null
                             },
                             leadingContent = { AppIcon(app.packageName) },
                             trailingContent = {

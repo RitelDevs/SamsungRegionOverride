@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">Пустой слот</string>
     <string name="no_subscription">Подписка не найдена. Вставьте SIM или включите eSIM, затем повторите поиск.</string>
-    <string name="not_data_sim">Приложения читают SIM, через которую идёт мобильный интернет. Это %1$s, поэтому маскировка на %2$s применится, но останется для них невидимой.</string>
+    <string name="not_data_sim">Android указывает %1$s как SIM для передачи данных. Приложения, использующие эту подписку, могут игнорировать изменения на %2$s.</string>
     <string name="sim_state_ready">ГОТОВА</string>
     <string name="sim_state_pin">PIN</string>
     <string name="sim_state_puk">PUK</string>
@@ -153,7 +153,7 @@
     <string name="error_shizuku_not_granted">Разрешение Shizuku не предоставлено. Ничего не изменено.</string>
     <string name="error_sim_changed">Эта subId теперь принадлежит другой SIM. Старый снимок не был записан на новую карту.</string>
     <string name="error_sim_identity_unavailable">Не удалось проверить отпечаток SIM. Перезагрузите устройство или снова вставьте исходную SIM перед использованием сохранённых данных восстановления.</string>
-    <string name="error_sim_identity_unbound">При создании снимка отпечаток SIM был недоступен, поэтому новой читаемой карте нельзя доверять автоматически. Перезагрузите устройство, чтобы удалить основные подмены, а затем очистите хранилище приложения перед новым сеансом.</string>
+    <string name="error_sim_identity_unbound">Не удалось подтвердить исходную SIM для этой записи. Восстановите её самостоятельно перед удалением записи.</string>
     <string name="error_real_sim_identity_unavailable">Не удалось сохранить реальный MCC/MNC SIM, поэтому слой сети не был применён. Дождитесь полной загрузки SIM или перезагрузите устройство.</string>
 
     <string name="notification_unknown_region">неизвестный регион</string>
@@ -169,4 +169,26 @@
     <string name="action_report_issue">Сообщить о проблеме</string>
     <string name="diagnostic_title">Диагностика</string>
     <string name="error_open_github">Не удалось открыть GitHub: %1$s</string>
+    <string name="result_restore_voice_unverified">Исходные данные восстановлены; проверьте входящие и исходящие звонки</string>
+    <string name="error_restore_network_before_country">Восстановите исходные данные сети перед изменением страны для приложений. Перезагрузка настроек оператора при подмене сети может нарушить работу звонков.</string>
+    <string name="dialog_apply_country_title">Применить страну приложений к %1$s?</string>
+    <string name="dialog_apply_country_body">При восстановлении страны приложений с %1$s удаляются все временные тестовые значения CarrierConfig, включая заданные другими инструментами.</string>
+    <string name="country_api_requirement">Для смены страны приложений требуется Android 12 или новее.</string>
+    <string name="verify_sim">Проверить SIM</string>
+    <string name="unverified_sim">Проверьте эту SIM перед использованием сохранённых данных о ней.</string>
+    <string name="notification_check_sim">Проверить сохранённые переопределения для %1$s</string>
+    <string name="operation_in_progress">Выполняется другая операция. Повторите попытку после её завершения.</string>
+    <string name="wrong_card_session">Сохранённое переопределение относится к другой SIM.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">Восстановить страну приложений на %1$s?</string>
+    <string name="forget_legacy">Удалить старую запись восстановления</string>
+    <string name="forget_legacy_body">Продолжайте только после того, как самостоятельно восстановите исходную SIM. Непроверенная запись восстановления для %1$s будет удалена. Записи других SIM сохранятся.</string>
+    <string name="saved_label_pending">Ещё требуется восстановить исходное имя SIM.</string>
+    <string name="action_apply">Применить</string>
+    <string name="result_show">Показать результат</string>
+    <string name="error_restore_pending_first">Предыдущая запись на эту SIM ещё не подтверждена. Сначала выполните восстановление.</string>
+    <string name="error_original_country_unavailable">Не удалось определить исходную страну. Дождитесь загрузки SIM и повторите попытку.</string>
+    <string name="error_original_display_name_unavailable">Не удалось сохранить имя SIM и его источник. Отключите замену имени оператора или повторите попытку.</string>
+    <string name="result_label_restored">Имя SIM восстановлено</string>
+    <string name="result_disguise_ims_unconfirmed">Подмена активна · Состояние IMS не подтверждено</string>
 </resources>

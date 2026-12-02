@@ -14,6 +14,7 @@ import android.content.pm.PackageManager;
 import android.os.PersistableBundle;
 import android.telephony.CarrierConfigManager;
 import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 import android.util.Log;
 
 import java.lang.reflect.InvocationTargetException;
@@ -21,6 +22,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -39,11 +42,13 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     static final String ARG_CARRIER_NAME = "carrier_name";
     static final String ARG_OVERRIDE_NAME = "override_name";
 
-    static final String ACTION_PROBE = "probe";
     static final String ACTION_APPLY_TRANSIENT = "apply_transient";
     static final String ACTION_CLEAR_TRANSIENT = "clear_transient";
     static final String ACTION_CLEAR_ALL = "clear_all";
 
+    static final String RESULT_TOKEN = "sro_result_token";
+    static final String RESULT_ACTION = "sro_result_action";
+    static final String RESULT_ATTEMPTED = "sro_write_attempted";
     static final String RESULT_MESSAGE_BASE64 = "sro_message_b64";
     static final String RESULT_ERROR_BASE64 = "sro_error_b64";
 
@@ -54,7 +59,12 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     private static final String KEY_OVERRIDE_NAME = "carrier_name_override_bool";
     private static final String KEY_CARRIER_NAME = "carrier_name_string";
 
+    // A fresh receipt lets readback distinguish two writes of the same country. CarrierConfig
+    // merges transient bundles, so clearing the bundle must also remove this receipt.
+    private static final String KEY_RECEIPT = BuildConfig.APPLICATION_ID + ".country_receipt_string";
     private Bundle arguments;
+    private String token;
+    private boolean writeAttempted;
 
     @Override
     public void onCreate(Bundle arguments) {
@@ -66,58 +76,53 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         int resultCode = Activity.RESULT_CANCELED;
-        String stage = "delegate permissions";
+        String action = arguments.getString(ARG_ACTION, "");
+        token = arguments.getString(PermissionHandshake.ARG_TOKEN, "");
+        result.putString(RESULT_TOKEN, token);
+        result.putString(RESULT_ACTION, action);
+        String stage = "reserve host";
+        boolean entered = false;
         try {
+            InstrumentationHostService.enter(token);
+            entered = true;
+            stage = "delegate permissions";
             requestShellPermissions();
-
-            String action = arguments.getString(ARG_ACTION, ACTION_PROBE);
             stage = action;
-            Log.i(TAG, "Executing CarrierConfig action=" + action);
-            if (ACTION_PROBE.equals(action)) {
-                result.putString("message", inspectRuntime());
+            int subId = intArgument(arguments.get(ARG_SUB_ID), -1);
+            if (subId < 0) throw new IllegalArgumentException("Invalid subscription");
+            CarrierConfigManager manager = getTargetContext().getSystemService(CarrierConfigManager.class);
+            if (manager == null) throw new IllegalStateException("CarrierConfigManager is unavailable");
+            boolean persistent = ACTION_CLEAR_ALL.equals(action);
+            if (!supportsOverride(persistent)) throw new UnsupportedOperationException("CarrierConfig method unavailable");
+            if (ACTION_APPLY_TRANSIENT.equals(action)) {
+                PersistableBundle values = buildOverrideBundle(arguments);
+                writeAndAwaitReload(manager, subId, values, false, values.getString(KEY_COUNTRY_ISO));
+                result.putString("message", "App country: verified the transient CarrierConfig override"
+                        + "\nsubId=" + subId + ", ISO=" + values.getString(KEY_COUNTRY_ISO)
+                        + (values.getBoolean(KEY_OVERRIDE_NAME)
+                        ? ", displayName=" + values.getString(KEY_CARRIER_NAME) : ""));
+            } else if (ACTION_CLEAR_TRANSIENT.equals(action) || persistent) {
+                String iso = arguments.getString(ARG_COUNTRY_ISO, "").trim().toLowerCase(Locale.ROOT);
+                if (!iso.matches("[a-z]{2}")) iso = null;
+                PersistableBundle before = readConfig(manager, subId);
+                if (iso != null || before.getString(KEY_RECEIPT) == null) {
+                    // Old sessions have no receipt. Verify a transient receipt first so its later
+                    // disappearance proves a clear occurred even when the original ISO is unknown.
+                    PersistableBundle warm = new PersistableBundle();
+                    if (iso != null) {
+                        warm.putString(KEY_COUNTRY_ISO, iso);
+                        warm.putBoolean(KEY_OVERRIDE_NAME, false);
+                    }
+                    writeAndAwaitReload(manager, subId, warm, false, iso);
+                }
+                writeAndAwaitReload(manager, subId, null, persistent, iso);
+                result.putString("message", persistent
+                        ? "Persistent and transient clear submitted; effective transient removal verified"
+                        : "App country: verified removal of the transient CarrierConfig override"
+                          + (iso == null ? "\nOriginal SIM country was unavailable"
+                            : "\nVerified restored SIM country: " + iso));
             } else {
-                int subId = intArgument(arguments.get(ARG_SUB_ID), -1);
-                if (subId < 0) {
-                    throw new IllegalArgumentException("Invalid subId: " + subId);
-                }
-                CarrierConfigManager manager = getTargetContext()
-                        .getSystemService(CarrierConfigManager.class);
-                if (manager == null) {
-                    throw new IllegalStateException("CarrierConfigManager is unavailable");
-                }
-
-                if (ACTION_APPLY_TRANSIENT.equals(action)) {
-                    PersistableBundle values = buildOverrideBundle(arguments);
-                    boolean settled = writeAndAwaitReload(manager, subId, values);
-                    result.putString("message", "App country: wrote a transient CarrierConfig override"
-                            + "\nsubId=" + subId + ", ISO="
-                            + values.getString(KEY_COUNTRY_ISO)
-                            + (values.getBoolean(KEY_OVERRIDE_NAME)
-                            ? ", displayName=" + values.getString(KEY_CARRIER_NAME) : "")
-                            + (settled ? ""
-                            : "\nNote: no carrier config reload broadcast arrived within the timeout;"
-                            + " the value was still written."));
-                } else if (ACTION_CLEAR_TRANSIENT.equals(action)) {
-                    String restoredIso = restoreCountryCacheIfAvailable(
-                            manager, subId, arguments);
-                    boolean settled = writeAndAwaitReload(manager, subId, null, false);
-                    result.putString("message", "App country: cleared the transient CarrierConfig override"
-                            + (restoredIso == null ? ""
-                            : "\nSamsung's SIM country cache was warmed back to " + restoredIso + " first")
-                            + (settled ? ""
-                            : "\nNote: the final clear was submitted, but no reload broadcast arrived"
-                            + " within the timeout")
-                            + "\nPersistent overrides written by other tools were left alone");
-                } else if (ACTION_CLEAR_ALL.equals(action)) {
-                    boolean settled = writeAndAwaitReload(manager, subId, null, true);
-                    result.putString("message", "Cleared this subscription's transient and persistent"
-                            + " CarrierConfig test overrides, including values written by other tools"
-                            + (settled ? ""
-                            : "\nNote: the clear was submitted, but no reload broadcast arrived within"
-                            + " the timeout"));
-                } else {
-                    throw new IllegalArgumentException("Unknown action: " + action);
-                }
+                throw new IllegalArgumentException("Unknown Country action");
             }
             resultCode = Activity.RESULT_OK;
         } catch (Throwable throwable) {
@@ -125,12 +130,14 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
             result.putString("error", describeFailure(stage, throwable));
             Log.e(TAG, "CarrierConfig failed at " + stage, throwable);
         } finally {
+            result.putString(RESULT_ATTEMPTED, Boolean.toString(writeAttempted));
             encodeResultForCommandHost(result);
             // Never create a UiAutomation client: permission delegation does not need accessibility.
             // Android 15+ AMS removes this instrumentation's delegated identity during normal
             // finish. The shell host checks for existing delegates before starting on older OSes.
             Log.i(TAG, "Finishing CarrierConfig instrumentation with code=" + resultCode);
             finish(resultCode, result);
+            if (entered) InstrumentationHostService.finished(token);
         }
     }
 
@@ -145,7 +152,8 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         sendStatus(0, request);
         Context context = getTargetContext();
         PermissionHandshake.awaitPermissions(
-                () -> context.checkSelfPermission(Manifest.permission.MODIFY_PHONE_STATE)
+                () -> InstrumentationHostService.permissionsReady(token)
+                        && context.checkSelfPermission(Manifest.permission.MODIFY_PHONE_STATE)
                         == PackageManager.PERMISSION_GRANTED
                         && context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
                         == PackageManager.PERMISSION_GRANTED,
@@ -156,6 +164,17 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
     static String describeFailure(String stage, Throwable failure) {
         return stage + ": " + failure.getClass().getName()
                 + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
+    }
+
+    static void requireReloadConfirmed(boolean observed, String operation) {
+        if (!observed) {
+            throw new IllegalStateException(operation + " was submitted, but its carrier config reload"
+                    + " was not confirmed; keep the saved recovery state and retry Restore");
+        }
+    }
+
+    static boolean isReloadConfirmation(boolean initialSticky, boolean unlockReplay, int changedSubId, int targetSubId) {
+        return !initialSticky && !unlockReplay && changedSubId == targetSubId;
     }
 
     private static void encodeResultForCommandHost(Bundle result) {
@@ -170,6 +189,9 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         }
         result.putString(encodedKey, Base64.getEncoder().encodeToString(
                 value.getBytes(StandardCharsets.UTF_8)));
+        // am prints Bundle strings verbatim. Keeping the raw copy lets an embedded newline in a
+        // carrier name or exception forge protocol lines, and needlessly doubles bounded output.
+        result.remove(sourceKey);
     }
 
     private static PersistableBundle buildOverrideBundle(Bundle arguments) {
@@ -228,91 +250,91 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         return fallback;
     }
 
-    private String restoreCountryCacheIfAvailable(CarrierConfigManager manager, int subId,
-            Bundle arguments) throws Exception {
-        String iso = arguments.getString(ARG_COUNTRY_ISO, "")
-                .trim().toLowerCase(Locale.ROOT);
-        if (!iso.matches("[a-z]{2}")) {
-            return null;
+    // READ_PHONE_STATE is delegated for this instrumentation run only. The runtime check below
+    // verifies it before each read. Manifest-based lint cannot model this temporary grant.
+    @SuppressLint("MissingPermission")
+    @SuppressWarnings("deprecation")
+    private PersistableBundle readConfig(CarrierConfigManager manager, int subId) {
+        if (getTargetContext().checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
+                != PackageManager.PERMISSION_GRANTED) {
+            throw new SecurityException("Delegated phone-state access ended before Country readback");
         }
-        PersistableBundle restore = new PersistableBundle();
-        restore.putString(KEY_COUNTRY_ISO, iso);
-        // A timed-out warm is deliberately left in place rather than followed by a clear. Explicitly
-        // disable the name override so that safe fallback cannot keep re-applying the fake label.
-        restore.putBoolean(KEY_OVERRIDE_NAME, false);
-        // Same wait as the apply path: the point of warming the cache is that the real ISO is in
-        // effect *before* the override is dropped, and a write that has only been submitted is not.
-        if (!writeAndAwaitReload(manager, subId, restore)) {
-            throw new IllegalStateException(
-                    "Real country cache reload was not confirmed; the transient override was not cleared");
+        PersistableBundle config = manager.getConfigForSubId(subId);
+        if (config == null || !config.containsKey(KEY_OVERRIDE_NAME)
+                || !CarrierConfigManager.isConfigForIdentifiedCarrier(config)) {
+            throw new IllegalStateException("Active carrier configuration could not be read");
         }
-        return iso;
+        return config;
     }
 
-    /**
-     * Writes the override and does not return until the carrier config reload it triggers has landed.
-     *
-     * <p>{@code overrideConfig} returns as soon as the bundle is handed over, while the reload it kicks
-     * off runs asynchronously. Returning before that reload finishes would leave the caller writing its
-     * next layer into an indeterminate state, so this waits for
-     * {@code ACTION_CARRIER_CONFIG_CHANGED} — the framework's own signal that the reload completed.</p>
-     *
-     * <p>Note what this does <em>not</em> do: it does not stop the IMS deregistration. That was the
-     * hypothesis it was written for — that the SIM identity write was racing the reload — and it was
-     * tested and did not hold. Applying both layers with the reload confirmed complete, and with an
-     * extra 2.5s on top, still deregistered IMS on SM-S938B. It is kept because not racing an
-     * asynchronous reload you just triggered is correct regardless, and because the negative result is
-     * worth keeping reproducible; it is not kept as a fix, and nothing should be worded as though the
-     * cost were gone.</p>
-     *
-     * <p>Waiting on {@code getSimCountryIso} was tried first and is useless here: it reports the new
-     * value the instant the bundle is accepted, so it returns before anything has reloaded.</p>
-     *
-     * <p>Returns whether the reload was observed. A write that landed without a confirming broadcast is
-     * still a write that landed, so this reports rather than throws.</p>
-     */
-    private boolean writeAndAwaitReload(CarrierConfigManager manager, int subId,
-            PersistableBundle values) throws Exception {
-        return writeAndAwaitReload(manager, subId, values, false);
+    static boolean matchesReadback(String expectedReceipt, String actualReceipt,
+            String expectedIso, String effectiveIso, String reportedIso,
+            Boolean expectedNameOverride, boolean actualNameOverride,
+            String expectedName, String actualName) {
+        return java.util.Objects.equals(expectedReceipt, actualReceipt)
+                && (expectedIso == null || expectedIso.equalsIgnoreCase(reportedIso))
+                && (expectedReceipt == null || expectedIso == null || expectedIso.equalsIgnoreCase(effectiveIso))
+                && (expectedNameOverride == null || expectedNameOverride == actualNameOverride)
+                && (expectedName == null || expectedName.equals(actualName));
     }
 
-    private boolean writeAndAwaitReload(CarrierConfigManager manager, int subId,
-            PersistableBundle values, boolean persistent) throws Exception {
-        CountDownLatch reloaded = new CountDownLatch(1);
+    private void writeAndAwaitReload(CarrierConfigManager manager, int subId,
+            PersistableBundle values, boolean persistent, String expectedIso) throws Exception {
+        CountDownLatch changed = new CountDownLatch(1);
+        AtomicBoolean armed = new AtomicBoolean();
+        String receipt = values == null ? null : UUID.randomUUID().toString();
+        if (values != null) values.putString(KEY_RECEIPT, receipt);
+        Context context = getTargetContext();
+        TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+        if (tm == null) throw new IllegalStateException("TelephonyManager is unavailable");
+        TelephonyManager subscription = tm.createForSubscriptionId(subId);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                int changed = intent.getIntExtra(
-                        CarrierConfigManager.EXTRA_SUBSCRIPTION_INDEX,
+                int id = intent.getIntExtra(CarrierConfigManager.EXTRA_SUBSCRIPTION_INDEX,
                         SubscriptionManager.INVALID_SUBSCRIPTION_ID);
-                if (changed == subId) {
-                    reloaded.countDown();
+                if (armed.get() && isReloadConfirmation(isInitialStickyBroadcast(),
+                        intent.getBooleanExtra(CarrierConfigManager.EXTRA_REBROADCAST_ON_UNLOCK, false), id, subId)) {
+                    changed.countDown();
                 }
             }
         };
-        Context context = getTargetContext();
-        boolean observed = false;
-        // Registered before the write, or a reload that finishes quickly is missed entirely and every
-        // apply pays the full ceiling.
-        context.registerReceiver(receiver,
-                new IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED));
+        context.registerReceiver(receiver, new IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED));
         try {
+            readConfig(manager, subId);
+            InstrumentationHostService.checkWrite(token, subId);
+            armed.set(true);
+            writeAttempted = true;
             invokeOverride(manager, subId, values, persistent);
-            observed = reloaded.await(SETTLE_CEILING_MILLIS, TimeUnit.MILLISECONDS);
+            long deadline = SystemClock.elapsedRealtime() + SETTLE_CEILING_MILLIS;
+            requireReloadConfirmed(changed.await(SETTLE_CEILING_MILLIS, TimeUnit.MILLISECONDS), "App country");
+            do {
+                PersistableBundle config = readConfig(manager, subId);
+                Boolean checkSwitch = values != null && values.containsKey(KEY_OVERRIDE_NAME)
+                        ? values.getBoolean(KEY_OVERRIDE_NAME) : null;
+                if (matchesReadback(receipt, config.getString(KEY_RECEIPT), expectedIso,
+                        config.getString(KEY_COUNTRY_ISO), subscription.getSimCountryIso(), checkSwitch,
+                        config.getBoolean(KEY_OVERRIDE_NAME), values == null ? null : values.getString(KEY_CARRIER_NAME),
+                        config.getString(KEY_CARRIER_NAME))) {
+                    InstrumentationHostService.checkWrite(token, subId);
+                    return;
+                }
+                if (SystemClock.elapsedRealtime() >= deadline) break;
+                Thread.sleep(100L);
+            } while (true);
+            throw new IllegalStateException("Country write could not be verified for the selected SIM");
         } finally {
-            try {
-                context.unregisterReceiver(receiver);
-            } catch (Throwable ignored) {
-                // Instrumentation is ending either way; a receiver leak here outlives nothing.
-            }
+            context.unregisterReceiver(receiver);
         }
-        return observed;
     }
 
-    private static String inspectRuntime() throws Exception {
-        Method method = findOverrideMethod();
-        return "instrumentationUid=" + android.os.Process.myUid()
-                + "\ncarrierConfigMethod=" + signature(method);
+    static boolean supportsOverride(boolean persistent) {
+        try {
+            Method method = findOverrideMethod();
+            return !persistent || method.getParameterCount() == 3;
+        } catch (ReflectiveOperationException | SecurityException failure) {
+            return false;
+        }
     }
 
     private static void invokeOverride(CarrierConfigManager manager, int subId,
@@ -337,8 +359,7 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         }
     }
 
-    // This app exists to exercise the platform's test-only override. Instrumentation starts with
-    // hidden-API checks disabled and the method is probed at runtime because vendor signatures differ.
+    // Resolve only what the current host can access under its normal platform API policy.
     @SuppressLint("BlockedPrivateApi")
     private static Method findOverrideMethod() throws NoSuchMethodException {
         try {
@@ -350,15 +371,4 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
         }
     }
 
-    private static String signature(Method method) {
-        StringBuilder result = new StringBuilder(method.getName()).append('(');
-        Class<?>[] types = method.getParameterTypes();
-        for (int i = 0; i < types.length; i++) {
-            if (i > 0) {
-                result.append(',');
-            }
-            result.append(types[i].getSimpleName());
-        }
-        return result.append(')').toString();
-    }
 }

@@ -67,7 +67,7 @@
     <string name="sub_id">sub %1$d</string>
     <string name="empty_slot">빈 슬롯</string>
     <string name="no_subscription">구독을 찾지 못했습니다. SIM을 삽입하거나 eSIM을 활성화한 후 다시 검색하세요.</string>
-    <string name="not_data_sim">앱은 모바일 데이터를 사용하는 SIM을 읽습니다. 그것은 %1$s이므로 %2$s에 적용한 위장은 반영되어도 앱에는 보이지 않습니다.</string>
+    <string name="not_data_sim">Android에서 데이터 SIM으로 표시하는 카드는 %1$s입니다. 해당 회선을 사용하는 앱은 %2$s의 변경 사항을 반영하지 않을 수 있습니다.</string>
     <string name="sim_state_ready">준비됨</string>
     <string name="sim_state_pin">PIN 필요</string>
     <string name="sim_state_puk">PUK 필요</string>
@@ -150,7 +150,7 @@
     <string name="error_shizuku_not_granted">Shizuku 권한이 부여되지 않았습니다. 변경된 내용이 없습니다.</string>
     <string name="error_sim_changed">이 subId는 이제 다른 SIM에 속합니다. 이전 스냅샷은 새 SIM에 기록되지 않았습니다.</string>
     <string name="error_sim_identity_unavailable">SIM 지문을 확인할 수 없습니다. 저장된 복원 데이터를 사용하기 전에 휴대전화를 재부팅하거나 원래 SIM을 다시 삽입하세요.</string>
-    <string name="error_sim_identity_unbound">이 스냅샷을 캡처할 때 사용할 수 있는 SIM 지문이 없었으므로, 이제 읽을 수 있게 된 카드를 자동으로 신뢰할 수 없습니다. 재부팅하여 핵심 오버라이드를 제거한 다음 새 세션을 시작하기 전에 이 앱의 저장공간을 삭제하세요.</string>
+    <string name="error_sim_identity_unbound">이 기록의 원래 SIM을 확인할 수 없습니다. 기록을 삭제하기 전에 원래 SIM을 별도로 복구하세요.</string>
     <string name="error_real_sim_identity_unavailable">SIM의 실제 MCC/MNC를 저장할 수 없어 SIM 통신사 레이어가 적용되지 않았습니다. SIM 로딩이 끝날 때까지 기다리거나 휴대전화를 재부팅하세요.</string>
 
     <string name="notification_unknown_region">알 수 없는 지역</string>
@@ -166,4 +166,26 @@
     <string name="action_report_issue">문제 신고</string>
     <string name="diagnostic_title">진단 정보</string>
     <string name="error_open_github">GitHub를 열 수 없음: %1$s</string>
+    <string name="result_restore_voice_unverified">식별 정보가 복원되었습니다. 실제 전화 발신과 수신을 확인하세요</string>
+    <string name="error_restore_network_before_country">앱 국가를 변경하기 전에 네트워크 식별 정보를 복원하세요. 네트워크 위장 중 통신사 설정을 다시 불러오면 통화가 중단될 수 있습니다.</string>
+    <string name="dialog_apply_country_title">%1$s에 앱 국가/지역을 적용할까요?</string>
+    <string name="dialog_apply_country_body">앱 국가/지역을 복원하면 다른 도구에서 설정한 값을 포함하여 %1$s의 모든 임시 CarrierConfig 테스트 값이 삭제됩니다.</string>
+    <string name="country_api_requirement">앱 국가/지역을 사용하려면 Android 12 이상이 필요합니다.</string>
+    <string name="verify_sim">SIM 확인</string>
+    <string name="unverified_sim">저장된 식별 정보를 사용하기 전에 이 SIM을 확인하세요.</string>
+    <string name="notification_check_sim">%1$s에 저장된 재정의 설정 확인</string>
+    <string name="operation_in_progress">다른 작업이 진행 중입니다. 완료된 후 다시 시도하세요.</string>
+    <string name="wrong_card_session">저장된 재정의 설정은 다른 SIM의 것입니다.</string>
+    <string name="result_for_sim">%1$s · %2$s</string>
+    <string name="dialog_restore_country_title">%1$s의 앱 국가/지역을 복원할까요?</string>
+    <string name="forget_legacy">이전 복구 기록 삭제</string>
+    <string name="forget_legacy_body">원래 SIM의 복구를 별도로 확인한 후에만 계속하세요. %1$s의 확인되지 않은 복구 기록이 삭제됩니다. 다른 SIM의 기록은 유지됩니다.</string>
+    <string name="saved_label_pending">SIM의 원래 표시 이름을 복원해야 합니다.</string>
+    <string name="action_apply">적용</string>
+    <string name="result_show">결과 보기</string>
+    <string name="error_restore_pending_first">이 SIM에 대한 이전 쓰기 결과를 아직 확인하지 못했습니다. 먼저 복원하세요.</string>
+    <string name="error_original_country_unavailable">원래 국가/지역을 확인할 수 없습니다. SIM을 모두 불러온 후 다시 시도하세요.</string>
+    <string name="error_original_display_name_unavailable">SIM 표시 이름과 이름의 출처를 저장할 수 없습니다. 통신사 이름 재정의를 끄거나 다시 시도하세요.</string>
+    <string name="result_label_restored">SIM 표시 이름을 복원했습니다</string>
+    <string name="result_disguise_ims_unconfirmed">위장 활성 · IMS 상태 미확인</string>
 </resources>

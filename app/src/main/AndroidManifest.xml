@@ -7,6 +7,7 @@
       notification, so a refusal costs the user the reminder and the shortcut back, never an operation.
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <instrumentation
         android:name="com.riteldevelopment.carriertestoverride.CarrierConfigInstrumentation"
@@ -61,6 +62,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Only our notification PendingIntent may enter the automatic privileged restore path. -->
+        <activity-alias
+            android:name=".NotificationRestoreActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
 
         <service
             android:name=".InstrumentationHostService"

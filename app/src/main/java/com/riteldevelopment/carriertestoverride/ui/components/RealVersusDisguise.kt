@@ -86,6 +86,7 @@ fun RealVersusDisguise(
     targetCarrierName: String,
     countryLayerArmed: Boolean,
     networkLayerArmed: Boolean,
+    renameSim: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val live = sim?.disguised == true
@@ -129,7 +130,11 @@ fun RealVersusDisguise(
     )
     val disguiseIdentity = identityDisplay(
         disguiseNumeric,
-        if (live) sim.operatorName else targetCarrierName,
+        when {
+            live -> sim.operatorName
+            networkLayerArmed || (countryLayerArmed && renameSim) -> targetCarrierName
+            else -> sim?.operatorName.orEmpty()
+        },
         unknownLabel,
     )
 

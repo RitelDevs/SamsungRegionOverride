@@ -3,8 +3,6 @@ package com.riteldevelopment.carriertestoverride.data
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.IBinder
-import android.content.ServiceConnection
 import androidx.annotation.StringRes
 import com.riteldevelopment.carriertestoverride.BuildConfig
 import com.riteldevelopment.carriertestoverride.CarrierOverrideUserService
@@ -67,7 +65,7 @@ sealed interface ShizukuStatus {
  * callbacks only ever push into a [StateFlow] or resume a suspended caller, which lets an operation be
  * written as one straight-line coroutine — and lets the user cancel it, which was impossible before.
  */
-class ShizukuController {
+class ShizukuController private constructor() {
 
     private val _status = MutableStateFlow<ShizukuStatus>(ShizukuStatus.NotRunning)
     val status: StateFlow<ShizukuStatus> = _status.asStateFlow()
@@ -76,14 +74,9 @@ class ShizukuController {
     private val binderWaiters = mutableListOf<CancellableContinuation<Unit>>()
 
     /** Continuations parked in [requestPermission]; at most one request is in flight. */
-    private var permissionWaiter: CancellableContinuation<Boolean>? = null
+    private val permissionWaiter = CallbackWaiter<Boolean>()
 
-    private var service: ICarrierOverrideService? = null
-    private var serviceWaiter: CancellableContinuation<ICarrierOverrideService>? = null
-    private var bound = false
-
-    /** Serialises bind attempts so two concurrent operations cannot both start a UserService. */
-    private val bindLock = Mutex()
+    private val permissionLock = Mutex()
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
         ComponentName(BuildConfig.APPLICATION_ID, CarrierOverrideUserService::class.java.name)
@@ -91,79 +84,65 @@ class ShizukuController {
         .daemon(false)
         .processNameSuffix("carrier_override")
         .debuggable(BuildConfig.DEBUG)
-        .version(BuildConfig.VERSION_CODE)
+        .version(USER_SERVICE_VERSION)
+
+    private val binding = ServiceBinding(
+        bind = { connection ->
+            Shizuku.bindUserService(userServiceArgs, connection)
+            true
+        },
+        unbind = { connection -> Shizuku.unbindUserService(userServiceArgs, connection, false) },
+        asService = { ICarrierOverrideService.Stub.asInterface(it) },
+        failure = { OverrideException(R.string.error_user_service_disconnected) },
+    )
 
     private val binderReceived = Shizuku.OnBinderReceivedListener {
         refreshStatus()
-        synchronized(binderWaiters) {
-            binderWaiters.forEach { if (it.isActive) it.resume(Unit) }
+        val waiting = synchronized(binderWaiters) {
+            val copy = binderWaiters.toList()
             binderWaiters.clear()
+            copy
         }
+        waiting.forEach { it.resume(Unit) }
     }
 
     private val binderDead = Shizuku.OnBinderDeadListener {
-        service = null
-        bound = false
+        binding.release()
         _status.value = ShizukuStatus.NotRunning
-        serviceWaiter?.takeIf { it.isActive }
-            ?.resumeWithException(OverrideException(R.string.error_shizuku_disconnected))
-        serviceWaiter = null
+        permissionWaiter.fail(OverrideException(R.string.error_shizuku_disconnected))
     }
 
     private val permissionResult =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode != PERMISSION_REQUEST_CODE) return@OnRequestPermissionResultListener
             refreshStatus()
-            val waiter = permissionWaiter
-            permissionWaiter = null
-            waiter?.takeIf { it.isActive }
-                ?.resume(grantResult == PackageManager.PERMISSION_GRANTED)
+            permissionWaiter.resume(requestCode, grantResult == PackageManager.PERMISSION_GRANTED)
         }
 
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            bound = true
-            val remote = binder
-                ?.takeIf { it.pingBinder() }
-                ?.let { ICarrierOverrideService.Stub.asInterface(it) }
-            service = remote
-            val waiter = serviceWaiter
-            serviceWaiter = null
-            if (waiter == null || !waiter.isActive) return
-            if (remote == null) {
-                waiter.resumeWithException(
-                    OverrideException(R.string.error_invalid_user_service)
-                )
-            } else {
-                waiter.resume(remote)
-            }
-        }
+    private val lifetime = SharedLifetime(::registerListeners, ::releaseListeners)
 
-        override fun onServiceDisconnected(name: ComponentName?) {
-            service = null
-            bound = false
-            serviceWaiter?.takeIf { it.isActive }
-                ?.resumeWithException(OverrideException(R.string.error_user_service_disconnected))
-            serviceWaiter = null
-        }
-    }
+    fun start() = lifetime.acquire()
+    fun stop() = lifetime.release()
 
-    fun start() {
+    private fun registerListeners() {
         Shizuku.addBinderReceivedListenerSticky(binderReceived)
         Shizuku.addBinderDeadListener(binderDead)
         Shizuku.addRequestPermissionResultListener(permissionResult)
         refreshStatus()
     }
 
-    fun stop() {
+    private fun releaseListeners() {
         Shizuku.removeBinderReceivedListener(binderReceived)
         Shizuku.removeBinderDeadListener(binderDead)
         Shizuku.removeRequestPermissionResultListener(permissionResult)
-        if (service != null || bound) {
-            runCatching { Shizuku.unbindUserService(userServiceArgs, connection, false) }
+        binding.release()
+        permissionWaiter.fail(OverrideException(R.string.error_shizuku_disconnected))
+        synchronized(binderWaiters) {
+            val waiting = binderWaiters.toList()
+            binderWaiters.clear()
+            waiting.forEach {
+                it.resumeWithException(OverrideException(R.string.error_shizuku_disconnected))
+            }
         }
-        service = null
-        bound = false
     }
 
     fun refreshStatus() {
@@ -194,8 +173,7 @@ class ShizukuController {
                 synchronized(binderWaiters) { binderWaiters.remove(continuation) }
             }
             // Shizuku may have connected between the check and the registration.
-            if (Shizuku.pingBinder() && continuation.isActive) {
-                synchronized(binderWaiters) { binderWaiters.remove(continuation) }
+            if (Shizuku.pingBinder() && synchronized(binderWaiters) { binderWaiters.remove(continuation) }) {
                 continuation.resume(Unit)
             }
         }
@@ -208,56 +186,29 @@ class ShizukuController {
         }
     }
 
-    suspend fun requestPermission(): Boolean {
-        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return true
+    suspend fun requestPermission(): Boolean = permissionLock.withLock {
+        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return@withLock true
         if (Shizuku.shouldShowRequestPermissionRationale()) {
             throw OverrideException(R.string.error_shizuku_denied)
         }
-        return suspendCancellableCoroutine { continuation ->
-            permissionWaiter = continuation
-            continuation.invokeOnCancellation { permissionWaiter = null }
+        permissionWaiter.await { requestCode ->
             try {
-                Shizuku.requestPermission(PERMISSION_REQUEST_CODE)
-            } catch (throwable: Throwable) {
-                permissionWaiter = null
-                if (continuation.isActive) {
-                    continuation.resumeWithException(
-                        OverrideException(
-                            R.string.error_shizuku_unreachable,
-                            throwable.javaClass.simpleName,
-                            throwable.message.orEmpty(),
-                        )
-                    )
-                }
+                Shizuku.requestPermission(requestCode)
+            } catch (error: Exception) {
+                throw OverrideException(
+                    R.string.error_shizuku_unreachable, error.javaClass.simpleName, error.message.orEmpty()
+                )
             }
         }
     }
 
-    /** Binds — or reuses — the shell-identity UserService that performs the privileged calls. */
-    suspend fun bindService(): ICarrierOverrideService = bindLock.withLock {
-        service?.let { if (it.asBinder().pingBinder()) return@withLock it }
-        service = null
-        suspendCancellableCoroutine { continuation ->
-            serviceWaiter = continuation
-            continuation.invokeOnCancellation { serviceWaiter = null }
-            try {
-                Shizuku.bindUserService(userServiceArgs, connection)
-            } catch (throwable: Throwable) {
-                serviceWaiter = null
-                if (continuation.isActive) {
-                    continuation.resumeWithException(
-                        OverrideException(
-                            R.string.error_user_service_start,
-                            throwable.javaClass.simpleName,
-                            throwable.message.orEmpty(),
-                        )
-                    )
-                }
-            }
-        }
-    }
+    suspend fun bindService(): ICarrierOverrideService = binding.await()
 
-    private companion object {
-        const val PERMISSION_REQUEST_CODE = 41
+    fun connectedService(): ICarrierOverrideService? = binding.connectedService()
+
+    companion object {
+        // Independent of the APK version: an older privileged process cannot serve a revised AIDL.
+        private const val USER_SERVICE_VERSION = 15
+        val shared: ShizukuController by lazy { ShizukuController() }
     }
 }

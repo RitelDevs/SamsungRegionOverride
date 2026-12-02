@@ -1,19 +1,20 @@
 package com.riteldevelopment.carriertestoverride;
 
 import android.content.Context;
+import android.os.Binder;
 import android.util.Log;
+
+import com.riteldevelopment.carriertestoverride.OperationReport.Ims;
+import com.riteldevelopment.carriertestoverride.OperationReport.Layer;
 
 public final class CarrierOverrideUserService extends ICarrierOverrideService.Stub {
     private static final String TAG = "CarrierOverrideService";
 
     /*
-     * Per-layer failure markers.
+     * Per-layer failure labels.
      *
-     * An operation reports one string for both layers, so the UI recovers "which half failed" by
-     * matching these prefixes. That is still a string contract, but it is no longer a fragile one:
-     * OverrideRepository references these very constants instead of repeating the literals, so the two
-     * sides cannot drift. Making it a typed result would mean changing the AIDL surface, which would
-     * cost a re-validation of the privileged path on real hardware for no behavioural gain.
+     * These labels occur only in human-readable details. OperationReport carries the independent
+     * machine status, including a requested layer skipped before any mutation.
      */
     public static final String SIM_LAYER_APPLY_FAILED = "SIM identity layer failed";
     public static final String SIM_LAYER_RESTORE_FAILED = "SIM identity layer restore failed";
@@ -79,264 +80,313 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         }
     }
 
+    // Older clients have neither a session token nor a physical-card binding. Keep their transaction
+    // numbers stable and fail before mutation so their saved recovery records remain usable on upgrade.
+    private static final String UPGRADE_REQUIRED =
+            "ERROR: Update the app and reconnect the service before changing SIM state";
+
     @Override
     public String applyRegionOverride(int subId, String mccMnc, String imsi,
-            String carrierName, String countryIso, boolean overrideSimIdentity,
-            boolean overrideAppCountry, boolean overrideCarrierName) {
-        StringBuilder result = new StringBuilder();
-        int attempted = 0;
-        int succeeded = 0;
-        Boolean imsBefore = readImsState(subId);
-        // App country goes first. This ordering lets CarrierConfig finish its asynchronous reload before
-        // the SIM identity is changed, but it is not an IMS fix. The fake Network MCC/MNC is the latent
-        // cause: Samsung later derives an IMS home domain from it, while a Country reload is one common
-        // event that tears down the existing data profile and forces that bad registration attempt.
-        //
-        // A Network-only apply can therefore look healthy for minutes: it preserves the old Chinese IMS
-        // session. A later signal loss, SIM cycle, airplane mode or CarrierConfig refresh can still make
-        // it register against the fake carrier and fail. The post-apply watch is only a point-in-time
-        // observation and is worded that way.
-        if (overrideAppCountry) {
-            attempted++;
-            try {
-                appendSection(result, CarrierConfigBridge.applyTransient(subId,
-                        countryIso, carrierName, overrideCarrierName));
-                succeeded++;
-            } catch (Throwable throwable) {
-                appendSection(result, failure(COUNTRY_LAYER_APPLY_FAILED, throwable));
-            }
-        }
-        if (overrideSimIdentity) {
-            attempted++;
-            try {
-                appendSection(result, TelephonyBridge.applySimOverride(
-                        subId, mccMnc, imsi, carrierName));
-                succeeded++;
-            } catch (Throwable throwable) {
-                appendSection(result, failure(SIM_LAYER_APPLY_FAILED, throwable));
-            }
-        }
-        if (succeeded > 0) {
-            appendSection(result, reportVoiceState(subId, imsBefore));
-        }
-        appendSection(result, "Layers: " + succeeded + "/" + attempted + " succeeded");
-        return result.toString();
+            String carrierName, String countryIso, boolean sim, boolean country, boolean name) {
+        return UPGRADE_REQUIRED;
     }
 
-    /** Stable machine marker recovered by the UI; do not translate or paraphrase. */
-    public static final String VOICE_STOPPED = "IMS state: UNREGISTERED";
-    /** Stable machine marker for a restore whose telephony values landed but whose IMS state did not. */
-    public static final String IMS_RECOVERY_UNCONFIRMED = "IMS recovery: UNCONFIRMED";
+    @Override
+    public String restoreTransient(int subId, String mccMnc, String spn, String iso,
+            String name, int source, boolean networkWasLive, boolean sim, boolean country) {
+        return UPGRADE_REQUIRED;
+    }
 
-    /**
-     * Watches IMS registration for a few seconds after an apply.
-     *
-     * <p>A fake Network identity can poison the next IMS registration, while a Country/CarrierConfig
-     * reload is one common trigger for that registration. The existing session can also survive, so a
-     * phone may look healthy until a later reconnect. Reporting the sampled state makes the immediate
-     * result visible without pretending it predicts the rest of the session.</p>
-     *
-     * <p>Sampled over a window rather than once, because once is wrong. The first version read the
-     * registration state immediately after the write and cheerfully reported "still working" on a SIM
-     * that was deregistered twenty seconds later — the drop lands a few seconds after the override, not
-     * with it. Polling also lets a healthy apply finish as soon as the window is up, and a broken one
-     * report the moment it breaks.</p>
-     *
-     * <p>The seconds this costs are spent on every successful apply, which is a real price for an
-     * operation that is already several seconds long. It buys the difference between a user who knows
-     * their phone cannot take calls and one who finds out from a missed one.</p>
-     *
-     * <p>The baseline separates a break introduced during this operation from a subscription that was
-     * already unregistered. Either state still matters to the user, but they should not be assigned the
-     * same cause.</p>
-     */
-    private static String reportVoiceState(int subId, Boolean imsBefore) {
+    @Override
+    public String clearAllCarrierConfigOverrides(int subId) { return UPGRADE_REQUIRED; }
+
+    @Override
+    public synchronized void setInstrumentationHost(IInstrumentationHost host) {
+        CarrierConfigBridge.setHost(host, this);
+    }
+
+    @Override
+    public synchronized String checkCountryAvailable(boolean persistent) {
         try {
-            for (int sample = 0; sample < VOICE_WATCH_SAMPLES; sample++) {
-                if (!TelephonyBridge.isImsRegistered(subId)) {
-                    return VOICE_STOPPED + ". IMS is not registered while the disguise is live."
-                            + (imsBefore == null
-                            ? " Its state before this apply could not be read."
-                            : (imsBefore
-                            ? " It was registered before this apply."
-                            : " It was already unregistered before this apply."))
-                            + "\nEnd the disguise first. If service does not return, toggle this SIM"
-                            + " off and on in Settings or reboot.";
-                }
-                Thread.sleep(VOICE_WATCH_INTERVAL_MILLIS);
-            }
-            return "IMS: currently registered " + VOICE_WATCH_SAMPLES
-                    + "s after apply. This is not a guarantee: a later IMS/SIM reconnect can still"
-                    + " fail while the fake Network identity is live. End the disguise when finished.";
-        } catch (Throwable throwable) {
-            Log.w(TAG, "Could not read the IMS registration state after apply", throwable);
-            return "IMS: could not be checked ("
-                    + throwable.getClass().getSimpleName() + ")."
-                    + "\nEnd the disguise when finished; if service does not return, toggle this SIM"
-                    + " off and on in Settings or reboot.";
+            CarrierConfigBridge.requireCountryAvailable(persistent);
+            return "";
+        } catch (Exception unavailable) {
+            return describe(unavailable);
         }
     }
+
+    @Override
+    public synchronized String acquireSession(int subId, String fingerprint, String token) {
+        try {
+            TelephonyBridge.requireFingerprint(subId, fingerprint);
+            DeviceSessionLease.acquire(Binder.getCallingUid(), fingerprint, subId, token);
+            return "";
+        } catch (Exception failure) {
+            return describe(failure);
+        }
+    }
+
+    @Override
+    public synchronized String releaseSession(int subId, String fingerprint, String token) {
+        try {
+            // The verified owner can release its exact lease after a card was physically removed.
+            DeviceSessionLease.release(Binder.getCallingUid(), fingerprint, subId, token);
+            return "";
+        } catch (Exception failure) {
+            return describe(failure);
+        }
+    }
+
+    @Override
+    public synchronized String[] applyVerified(int subId, String fingerprint, String token,
+            String mccMnc, String imsi, String carrierName, String countryIso, boolean sim,
+            boolean country, boolean overrideName) {
+        return owned("APPLY", subId, fingerprint, token, sim, country, false, result -> {
+            Boolean before = readImsState(subId);
+            applyLayers(result,
+                    () -> TelephonyBridge.applySimOverride(subId, mccMnc, imsi, carrierName, fingerprint),
+                    () -> CarrierConfigBridge.applyTransient(subId, countryIso, carrierName, overrideName, fingerprint));
+            if (result.anySuccess()) {
+                result.observe(observeApply(new PlatformImsProbe(subId), before));
+            }
+        });
+    }
+
+    @Override
+    public synchronized String[] restoreVerified(int subId, String fingerprint, String token,
+            String mccMnc, String spn, String iso, String name, int source,
+            boolean networkWasLive, boolean sim, boolean country, boolean restoreName) {
+        return owned("RESTORE", subId, fingerprint, token, sim, country, restoreName, result -> {
+            restoreLayers(result, networkWasLive,
+                    () -> TelephonyBridge.restoreOriginal(subId, mccMnc, spn, fingerprint),
+                    () -> CarrierConfigBridge.clearTransient(subId, iso, fingerprint));
+            restoreDisplayName(result, restoreName, name, source,
+                    () -> TelephonyBridge.restoreDisplayName(subId, name, source, fingerprint));
+            if (result.anySuccess() && canRecoverIms(networkWasLive, sim, result.sim == Layer.SUCCESS)) {
+                result.observe(observeRecovery(new PlatformImsProbe(subId)));
+            }
+        });
+    }
+
+    @Override
+    public synchronized String[] clearAllVerified(int subId, String fingerprint, String token) {
+        return owned("CLEAR_ALL", subId, fingerprint, token, false, true, false, result ->
+                result.country = result.runLayer("Clearing CarrierConfig overrides failed",
+                        () -> CarrierConfigBridge.clearAll(subId, fingerprint)));
+    }
+
+    private interface Mutation { void run(Result result) throws Exception; }
+    interface LayerCall { String run() throws Exception; }
+
+    private String[] owned(String kind, int subId, String fingerprint, String token,
+            boolean sim, boolean country, boolean needsName, Mutation mutation) {
+        Result result = new Result(kind, subId, sim, country);
+        result.nameConfirmed = !needsName;
+        try {
+            DeviceSessionLease.withOwner(Binder.getCallingUid(), fingerprint, subId, token, () -> {
+                TelephonyBridge.requireFingerprint(subId, fingerprint);
+                mutation.run(result);
+                return null;
+            });
+        } catch (Exception failure) {
+            result.append("ERROR: " + describe(failure));
+        }
+        return result.report().encode();
+    }
+
+    static void applyLayers(Result result, LayerCall simCall, LayerCall countryCall) {
+        if (result.country != Layer.NOT_REQUESTED) {
+            result.country = result.runLayer(COUNTRY_LAYER_APPLY_FAILED, countryCall);
+        }
+        if (result.sim == Layer.NOT_REQUESTED) return;
+        if (result.country == Layer.SUCCESS || result.country == Layer.NOT_REQUESTED) {
+            result.sim = result.runLayer(SIM_LAYER_APPLY_FAILED, simCall);
+        } else {
+            result.append("SIM operator skipped because the Country reload did not complete.");
+        }
+    }
+
+    static void restoreLayers(Result result, boolean networkWasLive, LayerCall simCall, LayerCall countryCall) {
+        if (result.sim != Layer.NOT_REQUESTED) {
+            result.sim = result.runLayer(SIM_LAYER_RESTORE_FAILED, simCall);
+        }
+        if (result.country == Layer.NOT_REQUESTED) return;
+        if (canRecoverIms(networkWasLive, result.sim != Layer.NOT_REQUESTED, result.sim == Layer.SUCCESS)) {
+            result.country = result.runLayer(COUNTRY_LAYER_RESTORE_FAILED, countryCall);
+        } else {
+            result.append("Country reload skipped because the real Network identity is unconfirmed.");
+        }
+    }
+
+    static void restoreDisplayName(Result result, boolean required, String name, int source,
+            LayerCall writeName) {
+        if (!required) return;
+        result.nameConfirmed = false;
+        if (result.country != Layer.SUCCESS && result.country != Layer.NOT_REQUESTED) return;
+        if (name == null || name.trim().isEmpty() || source < 0) {
+            result.append("Display name: the original name/source was unavailable. Check this SIM’s label in Settings.");
+            return;
+        }
+        result.nameConfirmed = result.runLayer("Display name restore failed", writeName) == Layer.SUCCESS;
+    }
+
+    static boolean canRecoverIms(boolean networkWasLive, boolean restoreWasRequested, boolean restoreSucceeded) {
+        return restoreWasRequested ? restoreSucceeded : !networkWasLive;
+    }
+
+    static final class Result {
+        final String kind;
+        final int subId;
+        final StringBuilder detail = new StringBuilder();
+        Layer sim;
+        Layer country;
+        Ims ims = Ims.NOT_CHECKED;
+        boolean nameConfirmed = true;
+
+        Result(String kind, int subId, boolean sim, boolean country) {
+            this.kind = kind;
+            this.subId = subId;
+            this.sim = sim ? Layer.SKIPPED : Layer.NOT_REQUESTED;
+            this.country = country ? Layer.SKIPPED : Layer.NOT_REQUESTED;
+        }
+
+        boolean anySuccess() { return sim == Layer.SUCCESS || country == Layer.SUCCESS; }
+        void append(String message) { appendSection(detail, message); }
+        void observe(Observation observation) {
+            ims = observation.ims;
+            append(observation.message);
+        }
+
+        Layer runLayer(String label, LayerCall call) {
+            try {
+                append(call.run());
+                return Layer.SUCCESS;
+            } catch (Exception failure) {
+                append("ERROR: " + label + "\n" + describe(failure));
+                return failure instanceof OperationReport.BeforeWriteException ? Layer.SKIPPED : Layer.UNCERTAIN;
+            }
+        }
+
+        OperationReport report() {
+            return new OperationReport(kind, subId, sim, country, ims, nameConfirmed, detail.toString());
+        }
+    }
+
+    private static String describe(Throwable error) {
+        return error.getClass().getSimpleName() + (error.getMessage() == null ? "" : ": " + error.getMessage());
+    }
+
+    public static final String VOICE_STOPPED = "IMS state: UNREGISTERED";
+    public static final String IMS_RECOVERY_UNCONFIRMED = "IMS recovery: UNCONFIRMED";
+    public static final String VOICE_CALLS_UNVERIFIED = "Voice calls: NOT_TESTED";
 
     private static Boolean readImsState(int subId) {
         try {
             return TelephonyBridge.isImsRegistered(subId);
-        } catch (Throwable throwable) {
-            Log.w(TAG, "Could not read IMS state before apply", throwable);
+        } catch (Exception unavailable) {
             return null;
         }
     }
 
-    /** Long enough to cover the delay measured between the override landing and IMS dropping. */
-    private static final int VOICE_WATCH_SAMPLES = 8;
-    private static final long VOICE_WATCH_INTERVAL_MILLIS = 1000L;
-
     @Override
-    public String restoreTransient(int subId, String originalMccMnc, String originalSpn,
-            String originalCountryIso, String originalDisplayName, int originalDisplayNameSource,
-            boolean networkWasLive, boolean restoreSimIdentity, boolean clearAppCountry) {
-        StringBuilder result = new StringBuilder();
-        int attempted = 0;
-        int succeeded = 0;
-        boolean simRestoreSucceeded = false;
-        if (restoreSimIdentity) {
-            attempted++;
-            try {
-                result.append(TelephonyBridge.restoreOriginal(
-                        subId, originalMccMnc, originalSpn));
-                succeeded++;
-                simRestoreSucceeded = true;
-            } catch (Throwable throwable) {
-                appendSection(result, failure(SIM_LAYER_RESTORE_FAILED, throwable));
-            }
-        }
-        if (clearAppCountry) {
-            attempted++;
-            try {
-                appendSection(result, CarrierConfigBridge.clearTransient(
-                        subId, originalCountryIso));
-                succeeded++;
-            } catch (Throwable throwable) {
-                appendSection(result, failure(COUNTRY_LAYER_RESTORE_FAILED, throwable));
-            }
-        }
-        if (succeeded > 0) {
-            // Only observe IMS after the real identity is restored. Do not disable SIM applications:
-            // that state is persistent and the service can die before a matching enable call.
-            if (canRecoverIms(networkWasLive, restoreSimIdentity, simRestoreSucceeded)) {
-                appendSection(result, recoverIms(subId));
-            } else {
-                appendSection(result, IMS_RECOVERY_UNCONFIRMED
-                        + ": skipped because the fake Network identity may still be live."
-                        + "\nRestore Network before cycling the SIM or rebooting.");
-            }
-            appendSection(result, recoverDisplayName(
-                    subId, originalDisplayName, originalDisplayNameSource));
-        }
-        appendSection(result, "Layers: " + succeeded + "/" + attempted + " succeeded");
-        return result.toString();
-    }
-
-    /** Do not offer reconnect guidance while a known fake Network identity remains live. */
-    static boolean canRecoverIms(boolean networkWasLive, boolean restoreWasRequested,
-            boolean restoreSucceeded) {
-        return !networkWasLive || (restoreWasRequested && restoreSucceeded);
-    }
-
-    @Override
-    public String clearAllCarrierConfigOverrides(int subId) {
+    public synchronized String refreshTargetApps(String[] packages, int wipeMode, boolean relaunch) {
         try {
-            return CarrierConfigBridge.clearAll(subId);
-        } catch (Throwable throwable) {
-            return failure("Clearing CarrierConfig overrides failed", throwable);
-        }
-    }
-
-    @Override
-    public String refreshTargetApps(String[] packages, int wipeMode, boolean relaunch) {
-        try {
-            return TargetApps.refresh(packages, wipeMode, relaunch);
+            // Binder caller is the app's Android profile; foreground user may be a different profile.
+            int userId = android.os.Binder.getCallingUid() / 100000;
+            return TargetApps.refresh(packages, wipeMode, relaunch, userId);
         } catch (Throwable throwable) {
             return failure("Refreshing target apps failed", throwable);
         }
     }
 
-    /**
-     * Observes IMS after restore without changing the subscription's enabled state.
-     *
-     * <p>The previous disable/sleep/enable sequence could leave a SIM persistently disabled when the
-     * service died between calls. A finally block cannot protect against process death. Passive
-     * observation and manual Settings guidance require no compensating write from this process.</p>
-     *
-     * <p>Never fatal: a successful identity restore is distinct from confirmed IMS registration.</p>
-     */
-    private static String recoverIms(int subId) {
-        return observeImsRecovery(new ImsRecoveryProbe() {
-            @Override
-            public boolean isRegistered() throws Exception {
-                return TelephonyBridge.isImsRegistered(subId);
-            }
-
-            @Override
-            public void pause(long millis) throws InterruptedException {
-                Thread.sleep(millis);
-            }
-        });
-    }
-
-    /** Read-only capability boundary also lets tests exercise failures without Android Binder. */
     interface ImsRecoveryProbe {
         boolean isRegistered() throws Exception;
+        boolean isVoiceAvailable() throws Exception;
         void pause(long millis) throws InterruptedException;
     }
 
-    static String observeImsRecovery(ImsRecoveryProbe probe) {
-        try {
-            for (int sample = 0; sample <= IMS_RECOVERY_SAMPLES; sample++) {
-                if (probe.isRegistered()) {
-                    return sample == 0 ? "IMS: registered at the time of restore."
-                            : "IMS: registered again after restore.";
-                }
-                if (sample == IMS_RECOVERY_SAMPLES) {
-                    break;
-                }
-                probe.pause(IMS_RECOVERY_INTERVAL_MILLIS);
-            }
-            return IMS_RECOVERY_UNCONFIRMED
-                    + ": still not registered after the observation window." + IMS_MANUAL_RECOVERY;
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return IMS_RECOVERY_UNCONFIRMED + ": observation was interrupted."
-                    + IMS_MANUAL_RECOVERY;
-        } catch (Throwable throwable) {
-            return IMS_RECOVERY_UNCONFIRMED + ": state could not be read ("
-                    + throwable.getClass().getSimpleName() + ")." + IMS_MANUAL_RECOVERY;
+    private static final class PlatformImsProbe implements ImsRecoveryProbe {
+        private final int subId;
+        PlatformImsProbe(int subId) { this.subId = subId; }
+        public boolean isRegistered() throws Exception { return TelephonyBridge.isImsRegistered(subId); }
+        public boolean isVoiceAvailable() throws Exception { return TelephonyBridge.isImsVoiceAvailable(subId); }
+        public void pause(long millis) throws InterruptedException { Thread.sleep(millis); }
+    }
+
+    static final class Observation {
+        final Ims ims;
+        final String message;
+        Observation(Ims ims, String message) {
+            this.ims = ims;
+            this.message = message;
         }
     }
 
-    private static final int IMS_RECOVERY_SAMPLES = 15;
-    private static final long IMS_RECOVERY_INTERVAL_MILLIS = 1000L;
+    private static final int APPLY_WATCH_SECONDS = 8;
+    private static final int RECOVERY_WATCH_SECONDS = 15;
+    private static final int STABLE_RECOVERY_SAMPLES = 3;
+
+    static Observation observeApply(ImsRecoveryProbe probe, Boolean before) {
+        boolean readable = false;
+        try {
+            for (int sample = 0; sample <= APPLY_WATCH_SECONDS; sample++) {
+                try {
+                    if (!probe.isRegistered()) {
+                        String baseline = before == null ? " Its previous state was unavailable."
+                                : before ? " It was registered before apply." : " It was already unregistered before apply.";
+                        return new Observation(Ims.UNREGISTERED, VOICE_STOPPED + "." + baseline
+                                + " End the disguise before attempting recovery.");
+                    }
+                    readable = true;
+                } catch (InterruptedException interrupted) {
+                    throw interrupted;
+                } catch (Exception unavailable) {
+                    readable = false;
+                }
+                if (sample < APPLY_WATCH_SECONDS) probe.pause(1000);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            readable = false;
+        }
+        return readable ? new Observation(Ims.REGISTERED, "IMS: registered 8s after apply. A later reconnect can still fail.")
+                : new Observation(Ims.UNCONFIRMED, "IMS: state at the end of the apply observation could not be verified.");
+    }
+
+    static String observeImsRecovery(ImsRecoveryProbe probe) { return observeRecovery(probe).message; }
+
+    static Observation observeRecovery(ImsRecoveryProbe probe) {
+        int stable = 0;
+        String failure = "";
+        try {
+            for (int sample = 0; sample <= RECOVERY_WATCH_SECONDS; sample++) {
+                try {
+                    stable = probe.isRegistered() && probe.isVoiceAvailable() ? stable + 1 : 0;
+                } catch (InterruptedException interrupted) {
+                    throw interrupted;
+                } catch (Exception unreadable) {
+                    stable = 0;
+                    failure = " A sample was unreadable (" + unreadable.getClass().getSimpleName() + ").";
+                }
+                if (sample < RECOVERY_WATCH_SECONDS) probe.pause(1000);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return new Observation(Ims.UNCONFIRMED, IMS_RECOVERY_UNCONFIRMED + ": observation was interrupted." + IMS_MANUAL_RECOVERY);
+        }
+        if (stable >= STABLE_RECOVERY_SAMPLES) {
+            return new Observation(Ims.REGISTERED, "IMS: registration and voice capability stable at the end of observation."
+                    + "\n" + VOICE_CALLS_UNVERIFIED + ". Verify an incoming and outgoing call, including two-way audio." + IMS_MANUAL_RECOVERY);
+        }
+        return new Observation(Ims.UNCONFIRMED, IMS_RECOVERY_UNCONFIRMED
+                + ": registration and voice capability were not stable at the end of the observation window."
+                + failure + IMS_MANUAL_RECOVERY);
+    }
+
     private static final String IMS_MANUAL_RECOVERY =
             "\nIf this SIM is disabled, enable it in Settings; reboot alone does not re-enable it."
                     + " If it is already enabled but calls or SMS do not work, toggle it off and on"
                     + " in Settings or reboot.";
-
-    /**
-     * Puts the subscription's display name back, when one was captured before the first override.
-     *
-     * <p>Also never fatal, and for the same reason as {@link #recoverIms}: this is the cosmetic tail of
-     * a restore whose telephony work has already landed. A failure here leaves a wrong SIM label, which
-     * is worth reporting and not worth failing over.</p>
-     */
-    private static String recoverDisplayName(int subId, String name, int source) {
-        try {
-            return TelephonyBridge.restoreDisplayName(subId, name, source);
-        } catch (Throwable throwable) {
-            Log.w(TAG, "Display name restore failed", throwable);
-            return "Display name restore failed: " + throwable.getClass().getSimpleName()
-                    + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage())
-                    + "\nThe SIM's label may still show the overridden operator; nothing else is affected.";
-        }
-    }
 
     private static void appendSection(StringBuilder builder, String value) {
         if (builder.length() > 0) {

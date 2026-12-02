@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +64,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +78,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -148,6 +155,10 @@ data class OverrideActions(
     val onConfirmRestoreWithoutMarkers: (SimInfo) -> Unit,
     val onConfirmClearAll: (SimInfo) -> Unit,
     val onConfirmWipeData: (List<TargetApp>) -> Unit,
+    val onConfirmDialog: (DialogRequest) -> Unit,
+    val onVerifySim: () -> Unit,
+    val onForgetLegacy: () -> Unit,
+    val onDismissNotice: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -162,8 +173,27 @@ fun OverrideScreen(
         androidx.window.core.layout.WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
     )
     val listState = rememberLazyListState()
+    val snackbars = remember { SnackbarHostState() }
+    val headline = state.result.headline.resolve()
+    val notice = state.notice?.resolve()
+    val showResult = stringResource(R.string.result_show)
+    var presentedRevision by rememberSaveable { mutableStateOf(0L) }
+    LaunchedEffect(state.resultRevision, notice, state.isBusy) {
+        if (notice != null) {
+            snackbars.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Short)
+            actions.onDismissNotice()
+        } else if (!state.isBusy && state.resultRevision > presentedRevision && headline.isNotBlank()) {
+            presentedRevision = state.resultRevision
+            val outcome = snackbars.showSnackbar(headline, actionLabel = showResult, withDismissAction = true)
+            if (outcome == SnackbarResult.ActionPerformed) {
+                val index = if (wide) listState.layoutInfo.totalItemsCount - 1 else listState.layoutInfo.totalItemsCount - 2
+                if (index >= 0) listState.animateScrollToItem(index)
+            }
+        }
+    }
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbars) },
         topBar = {
             TopAppBar(
                 title = {
@@ -200,6 +230,7 @@ fun OverrideScreen(
         onDismiss = actions.onDismissDialog,
         onConfirmRestore = actions.onConfirmRestoreWithoutMarkers,
         onConfirmClearAll = actions.onConfirmClearAll,
+        onConfirmDialog = actions.onConfirmDialog,
         onConfirmWipeData = actions.onConfirmWipeData,
         onToggleTargetApp = actions.onToggleTargetApp,
         onConfirmTargetApps = actions.onConfirmTargetApps,
@@ -406,19 +437,36 @@ private fun SimBlock(
     actions: OverrideActions,
     modifier: Modifier = Modifier,
 ) {
-    SimSelector(
-        sims = state.sims,
-        slotCount = state.slotCount,
-        selectedSubId = state.selectedSubId,
-        scanError = state.simScanError,
-        enabled = !state.isBusy,
-        onSelect = actions.onSelectSim,
-        modifier = modifier,
-    )
+    Column(modifier = modifier) {
+        SimSelector(
+            sims = state.sims,
+            slotCount = state.slotCount,
+            selectedSubId = state.selectedSubId,
+            scanError = state.simScanError,
+            enabled = !state.isBusy,
+            onSelect = actions.onSelectSim,
+        )
+        val sim = state.selectedSim
+        if (sim != null && (sim.cardFingerprint == null || sim.needsVerification)) {
+            HazardNote(text = stringResource(R.string.unverified_sim))
+            androidx.compose.material3.TextButton(onClick = actions.onVerifySim, enabled = !state.isBusy) {
+                Text(stringResource(R.string.verify_sim))
+            }
+            if (sim.legacyRecovery) {
+                androidx.compose.material3.TextButton(onClick = actions.onForgetLegacy, enabled = !state.isBusy) {
+                    Text(stringResource(R.string.forget_legacy))
+                }
+            }
+        } else if (sim?.flags?.displayNamePending == true) {
+            HazardNote(text = stringResource(R.string.saved_label_pending))
+        }
+    }
 }
 
 @Composable
 private fun IdentityBlock(state: OverrideUiState, modifier: Modifier = Modifier) {
+    val sim = state.selectedSim
+    if (sim?.needsVerification == true || sim?.flags?.uncertain == true) return
     RealVersusDisguise(
         sim = state.selectedSim,
         targetMccMnc = state.mccMnc,
@@ -426,6 +474,7 @@ private fun IdentityBlock(state: OverrideUiState, modifier: Modifier = Modifier)
         targetCarrierName = state.carrierName,
         countryLayerArmed = state.layers.appCountry,
         networkLayerArmed = state.layers.simIdentity,
+        renameSim = state.layers.carrierNameOverride,
         modifier = modifier,
     )
 }
@@ -726,7 +775,8 @@ private fun TargetBlock(
                         OutlinedTextField(
                             value = state.countryIso,
                             onValueChange = actions.onCountryIsoChange,
-                            enabled = !state.isBusy,
+                            isError = state.layers.appCountry && !state.countryIso.matches(Regex("[a-z]{2}")),
+                            enabled = !state.isBusy && state.supportsCountry,
                             singleLine = true,
                             label = { Text(stringResource(R.string.country_iso)) },
                             supportingText = { Text(stringResource(R.string.country_iso_hint)) },
@@ -735,6 +785,7 @@ private fun TargetBlock(
                         OutlinedTextField(
                             value = state.mccMnc,
                             onValueChange = actions.onMccMncChange,
+                            isError = state.layers.simIdentity && !isValidMccMnc(state.mccMnc),
                             enabled = !state.isBusy,
                             singleLine = true,
                             label = { Text(stringResource(R.string.mcc_mnc)) },
@@ -745,6 +796,7 @@ private fun TargetBlock(
                         OutlinedTextField(
                             value = state.carrierName,
                             onValueChange = actions.onCarrierNameChange,
+                            isError = (state.layers.simIdentity || state.layers.appCountry && state.layers.carrierNameOverride) && state.carrierName.isBlank(),
                             enabled = !state.isBusy,
                             singleLine = true,
                             label = { Text(stringResource(R.string.carrier_name)) },
@@ -774,13 +826,13 @@ private fun CountryLayer(
     LayerSection(
         title = stringResource(R.string.country_layer_title),
         subtitle = listOf(
-            stringResource(R.string.country_layer_subtitle),
+            stringResource(if (state.supportsCountry) R.string.country_layer_subtitle else R.string.country_api_requirement),
             state.countryIso.uppercase(),
         ).filter { it.isNotBlank() }.joinToString(" · "),
         enabled = state.layers.appCountry,
-        applied = sim?.countryLayerLive == true,
+        applied = sim?.flags?.appCountry == true && !sim.flags.appCountryPending,
         accent = MaterialTheme.colorScheme.secondary,
-        controlsEnabled = !state.isBusy,
+        controlsEnabled = !state.isBusy && state.supportsCountry,
         onEnabledChange = actions.onAppCountryLayerChange,
         modifier = modifier,
         readerPackages = KnownPackages.COUNTRY_READERS,
@@ -855,7 +907,7 @@ private fun NetworkLayer(
             state.mccMnc,
         ).filter { it.isNotBlank() }.joinToString(" · "),
         enabled = state.layers.simIdentity,
-        applied = sim?.simLayerLive == true,
+        applied = sim?.flags?.simIdentity == true && !sim.flags.simPending,
         accent = MaterialTheme.colorScheme.primary,
         controlsEnabled = !state.isBusy,
         onEnabledChange = actions.onSimIdentityLayerChange,
@@ -928,6 +980,8 @@ private fun ActionBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         HorizontalFloatingToolbar(
@@ -954,7 +1008,7 @@ private fun ActionBar(
                 label = "actionBar",
             ) { idle ->
                 if (idle) {
-                    val live = state.selectedSim?.disguised == true
+                    val live = state.selectedSim?.flags?.any == true
                     // A ButtonGroup rather than a Row: pressing one button widens it and lets the other
                     // yield, so the pair reacts as a unit. The primary action swaps sides once a disguise is
                     // live, and that swap is exactly the moment the extra feedback earns its place — the
@@ -1084,7 +1138,7 @@ private fun BusyBar(busy: BusyState, onCancel: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             if (busy.cancellable) {
-                ElasticTextButton(onClick = onCancel) {
+                androidx.compose.material3.TextButton(onClick = onCancel) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -137,7 +138,7 @@ fun TargetAppsPanel(
                 exit = fadeOut(animationSpec = motion.fastEffectsSpec()) +
                     shrinkVertically(animationSpec = motion.defaultSpatialSpec()),
             ) {
-                Column {
+                TargetAppControls { listModifier ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -162,7 +163,7 @@ fun TargetAppsPanel(
                     }
 
                     val labelCounts = remember(apps) { apps.groupingBy(TargetApp::labelKey).eachCount() }
-                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    LazyColumn(modifier = listModifier) {
                         itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
                             if (index > 0) {
                                 HorizontalDivider(
@@ -233,6 +234,7 @@ fun TargetAppsPanel(
                                 role = Role.Switch,
                                 onValueChange = onRelaunchChange,
                             )
+                            .heightIn(min = 48.dp)
                             .padding(start = 18.dp, top = 8.dp, end = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -251,6 +253,17 @@ fun TargetAppsPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TargetAppControls(content: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints {
+        val bounded = constraints.hasBoundedHeight
+        Column {
+            val listModifier = if (bounded) Modifier.weight(1f, fill = false) else Modifier
+            content(listModifier.heightIn(max = 400.dp))
         }
     }
 }

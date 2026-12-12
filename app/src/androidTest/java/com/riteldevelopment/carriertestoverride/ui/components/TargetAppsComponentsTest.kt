@@ -1,12 +1,15 @@
 package com.riteldevelopment.carriertestoverride.ui.components
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.riteldevelopment.carriertestoverride.R
@@ -88,6 +92,7 @@ class TargetAppsComponentsTest {
             CarrierOverrideTheme(darkTheme = true, dynamicColor = false) {
                 TargetAppsPanel(
                     apps = apps,
+                    modifier = Modifier.sizeIn(maxWidth = 320.dp, maxHeight = 640.dp),
                     wipeMode = WipeMode.NONE,
                     relaunch = false,
                     enabled = true,
@@ -103,6 +108,8 @@ class TargetAppsComponentsTest {
         compose.onNodeWithText("com.first").assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.target_app_not_installed, "com.other")).assertIsDisplayed()
         compose.onNodeWithText(apps.last().label).assertDoesNotExist()
+        compose.onNode(hasText(context.getString(R.string.target_app_open_after)) and isToggleable())
+            .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
             .performScrollToIndex(apps.lastIndex)
         compose.onNodeWithText(apps.last().label).assertIsDisplayed()

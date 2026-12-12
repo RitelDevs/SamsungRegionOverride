@@ -81,6 +81,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -119,6 +120,7 @@ import com.riteldevelopment.carriertestoverride.ui.components.ResultPanel
 import com.riteldevelopment.carriertestoverride.ui.components.cardHeaderClick
 import com.riteldevelopment.carriertestoverride.ui.components.cardRipple
 import com.riteldevelopment.carriertestoverride.ui.components.SimSelector
+import com.riteldevelopment.carriertestoverride.ui.components.hasUnconfirmedWrite
 import com.riteldevelopment.carriertestoverride.ui.components.TargetAppsPanel
 import com.riteldevelopment.carriertestoverride.ui.components.rememberAppIcon
 import com.riteldevelopment.carriertestoverride.ui.components.rememberCardInteractionSource
@@ -177,7 +179,7 @@ fun OverrideScreen(
     val headline = state.result.headline.resolve()
     val notice = state.notice?.resolve()
     val showResult = stringResource(R.string.result_show)
-    var presentedRevision by rememberSaveable { mutableStateOf(0L) }
+    var presentedRevision by rememberSaveable { mutableLongStateOf(0L) }
     LaunchedEffect(state.resultRevision, notice, state.isBusy) {
         if (notice != null) {
             snackbars.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Short)
@@ -298,7 +300,7 @@ private fun CompactBody(
         item("diff") {
             IdentityBlock(state = state, modifier = Modifier.animateItem())
         }
-        if (state.selectedSim?.flags?.uncertain == true) {
+        if (state.selectedSim?.hasUnconfirmedWrite == true) {
             item("pending-state") {
                 HazardNote(
                     text = stringResource(R.string.pending_state_warning),
@@ -364,7 +366,7 @@ private fun WideBody(
                 }
             }
         }
-        if (state.selectedSim?.flags?.uncertain == true) {
+        if (state.selectedSim?.hasUnconfirmedWrite == true) {
             item("wide-pending-state") {
                 WideContainer(modifier = Modifier.animateItem()) {
                     HazardNote(text = stringResource(R.string.pending_state_warning))
@@ -457,8 +459,10 @@ private fun SimBlock(
                     Text(stringResource(R.string.forget_legacy))
                 }
             }
-        } else if (sim?.flags?.displayNamePending == true) {
-            HazardNote(text = stringResource(R.string.saved_label_pending))
+        } else if (sim?.incompleteNetworkRecord == true) {
+            androidx.compose.material3.TextButton(onClick = actions.onForgetLegacy, enabled = !state.isBusy) {
+                Text(stringResource(R.string.forget_missing_network))
+            }
         }
     }
 }

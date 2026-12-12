@@ -106,7 +106,11 @@
     <string name="wipe_data_summary">Xóa dữ liệu ứng dụng. Bạn sẽ bị đăng xuất và dữ liệu cục bộ sẽ bị xóa.</string>
 
     <string name="dialog_restore_without_markers_title">Không có bản ghi cho SIM này</string>
-    <string name="dialog_restore_without_markers_body">Nếu vẫn khôi phục, ứng dụng sẽ dùng trạng thái hiện tại của các công tắc lớp. Xóa Quốc gia ứng dụng sẽ xóa mọi giá trị kiểm thử CarrierConfig tạm thời trên subId này. Khi không có snapshot, khởi động lại là cách đặt lại đáng tin cậy hơn. Khởi động lại không bật lại SIM đã tắt; hãy bật SIM trong Cài đặt.</string>
+    <string name="dialog_restore_without_markers_body">Chỉ mục Quốc gia ứng dụng sẽ được xóa. Thao tác này xóa mọi giá trị kiểm thử CarrierConfig tạm thời trên SIM này, kể cả các giá trị do công cụ khác đặt. Nhà mạng SIM sẽ không được khôi phục.</string>
+    <string name="error_recovery_changed">Bản ghi khôi phục của SIM này đã thay đổi. Hãy kiểm tra trạng thái hiện tại rồi thử lại.</string>
+    <string name="forget_missing_network">Xóa bản ghi nhà mạng không đầy đủ</string>
+    <string name="forget_missing_network_body">Trước tiên, hãy tự xác nhận rằng nhà mạng thực của %1$s đã được khôi phục. Thao tác này chỉ xóa bản ghi cũ đang chờ khôi phục mà không có MCC/MNC gốc. SIM sẽ không bị thay đổi và bản ghi của các lớp khác sẽ không bị xóa.</string>
+    <string name="result_network_record_forgotten">Đã xóa bản ghi nhà mạng không đầy đủ. SIM không bị thay đổi.</string>
     <string name="dialog_restore_anyway">Vẫn khôi phục</string>
     <string name="dialog_clear_all_title">Xóa mọi ghi đè kiểm thử CarrierConfig?</string>
     <string name="dialog_clear_all_body">Xóa các giá trị kiểm thử CarrierConfig tạm thời và lâu dài trên sub %1$d, kể cả giá trị do công cụ khác ghi. Thao tác này không khôi phục lớp Mạng và không thể tạo lại giá trị của công cụ khác.</string>
@@ -121,9 +125,8 @@
     <string name="result_disguise_ims_unregistered">Giả lập đang hoạt động - IMS chưa đăng ký</string>
     <string name="result_disguise_active">Giả lập tạm thời đang hoạt động</string>
     <string name="result_restore_unconfirmed">Đã xóa ghi đè - IMS chưa xác nhận; kiểm tra SIM trong Cài đặt</string>
-    <string name="result_restored">Đã kết thúc giả lập và khôi phục các ghi đè</string>
     <string name="result_apps_refreshed">Đã làm mới ứng dụng đích</string>
-    <string name="result_all_carrier_config_cleared">Đã xóa mọi ghi đè kiểm thử CarrierConfig</string>
+    <string name="result_all_carrier_config_cleared">Đã gửi yêu cầu xóa mọi ghi đè kiểm thử CarrierConfig</string>
     <string name="error_no_sim_selected">Chưa chọn SIM có thể sử dụng.</string>
     <string name="error_enable_layer">Hãy bật ít nhất một lớp.</string>
     <string name="error_network_needs_ready">Lớp Mạng cần SIM ở trạng thái READY; %1$s đang ở trạng thái %2$s.</string>
@@ -141,17 +144,16 @@
     <string name="error_read_sim_state">Không thể đọc trạng thái SIM: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Không thể khởi động máy chủ đo lường CarrierConfig.</string>
     <string name="error_shizuku_disconnected">Shizuku đã ngắt kết nối. Hãy khởi động lại rồi thử lại.</string>
-    <string name="error_invalid_user_service">Shizuku UserService đã trả về binder không hợp lệ.</string>
     <string name="error_user_service_disconnected">Carrier Override UserService đã ngắt kết nối.</string>
     <string name="error_shizuku_api">Yêu cầu Shizuku API 11 trở lên.</string>
     <string name="error_shizuku_denied">Quyền Shizuku bị từ chối. Hãy cho phép lại ứng dụng này trong danh sách ứng dụng được cấp quyền của Shizuku.</string>
     <string name="error_shizuku_unreachable">Không thể kết nối Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">Không thể khởi động UserService: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Quyền Shizuku chưa được cấp. Không có gì thay đổi.</string>
     <string name="error_sim_changed">subId này hiện thuộc về SIM khác. Snapshot cũ chưa được ghi vào thẻ mới.</string>
     <string name="error_sim_identity_unavailable">Không thể xác minh dấu vân tay SIM. Hãy khởi động lại hoặc lắp lại SIM gốc trước khi dùng dữ liệu khôi phục đã lưu.</string>
     <string name="error_sim_identity_unbound">Không xác minh được SIM gốc của bản ghi này. Hãy tự khôi phục SIM gốc trước khi xóa bản ghi.</string>
     <string name="error_real_sim_identity_unavailable">Không thể lưu MCC/MNC thật của SIM nên lớp Mạng chưa được áp dụng. Hãy đợi SIM tải xong hoặc khởi động lại.</string>
+    <string name="error_network_snapshot_missing">MCC/MNC gốc của SIM này chưa được lưu. Không có thông tin nào được khôi phục. Hãy kiểm tra SIM trong phần Cài đặt và khởi động lại điện thoại nếu cần.</string>
 
     <string name="notification_unknown_region">một khu vực không xác định</string>
     <string name="notification_title">Đang giả lập thành %1$s</string>
@@ -175,7 +177,6 @@
     <string name="unverified_sim">Hãy xác minh SIM này trước khi dùng thông tin nhận dạng đã lưu.</string>
     <string name="notification_check_sim">Kiểm tra các giá trị ghi đè đã lưu cho %1$s</string>
     <string name="operation_in_progress">Một thao tác khác đang chạy. Hãy thử lại sau khi thao tác đó hoàn tất.</string>
-    <string name="wrong_card_session">Giá trị ghi đè đã lưu thuộc về một SIM khác.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Khôi phục quốc gia ứng dụng trên %1$s?</string>
     <string name="forget_legacy">Xóa bản ghi khôi phục cũ</string>

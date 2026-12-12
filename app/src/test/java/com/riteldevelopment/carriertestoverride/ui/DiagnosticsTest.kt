@@ -79,6 +79,19 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun sessionCleanupDoesNotChangeTheTelephonyReceiptOrHideARealFailure() {
+        val restored = outcome(OperationReport.Layer.SUCCESS, OperationReport.Layer.NOT_REQUESTED,
+            OperationReport.Ims.REGISTERED).copy(releaseUnconfirmed = true)
+        assertEquals(ResultTone.PARTIAL, restored.resultTone())
+        assertEquals(DiagnosticFailure.SESSION_RELEASE, restored.diagnosticFailure())
+        assertEquals(R.string.result_restore_voice_unverified, restored.resultHeadlineRes())
+        val skipped = outcome(OperationReport.Layer.SKIPPED, OperationReport.Layer.NOT_REQUESTED)
+            .copy(releaseUnconfirmed = true)
+        assertEquals(ResultTone.ERROR, skipped.resultTone())
+        assertEquals(DiagnosticFailure.SIM_LAYER, skipped.diagnosticFailure())
+    }
+
+    @Test
     fun localDetailCannotInjectAnImsObservation() {
         val noReceipt = OperationOutcome(OperationKind.APPLY, 1,
             "IMS: registered at the time of restore.", null, true, false, false)

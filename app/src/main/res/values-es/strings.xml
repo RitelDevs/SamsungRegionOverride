@@ -108,7 +108,11 @@
     <string name="wipe_data_summary">Borra los datos de la aplicación. Se cerrará tu sesión y se eliminarán los datos locales.</string>
 
     <string name="dialog_restore_without_markers_title">No hay nada registrado para esta SIM</string>
-    <string name="dialog_restore_without_markers_body">La restauración usará igualmente el estado actual de los interruptores de capa. Borrar el país de las aplicaciones elimina todos los valores de prueba temporales de CarrierConfig en este subId. Sin una instantánea, reiniciar es la forma más fiable de restablecerlo. Reiniciar no reactiva una SIM desactivada; actívala en Ajustes.</string>
+    <string name="dialog_restore_without_markers_body">Solo se borrará el país de las aplicaciones. Se eliminarán todos los valores de prueba temporales de CarrierConfig de esta SIM, incluidos los que hayan configurado otras herramientas. No se restaurará el operador de la SIM.</string>
+    <string name="error_recovery_changed">El registro de recuperación de esta SIM ha cambiado. Revisa el estado actual y vuelve a intentarlo.</string>
+    <string name="forget_missing_network">Olvidar el registro incompleto del operador</string>
+    <string name="forget_missing_network_body">Primero, comprueba por tu cuenta que se haya restaurado el operador real de %1$s. Solo se eliminará el registro pendiente anterior que no tiene el MCC/MNC original. No se modificará la SIM ni se borrarán los registros de otras capas.</string>
+    <string name="result_network_record_forgotten">Se ha olvidado el registro incompleto del operador. La SIM no se ha modificado.</string>
     <string name="dialog_restore_anyway">Restaurar de todos modos</string>
     <string name="dialog_clear_all_title">¿Borrar todas las sustituciones de prueba de CarrierConfig?</string>
     <string name="dialog_clear_all_body">Elimina los valores de prueba temporales y persistentes de CarrierConfig en sub %1$d, incluidos los escritos por otras herramientas. No restaura la capa Red ni puede reconstruir los valores de otra herramienta.</string>
@@ -123,9 +127,8 @@
     <string name="result_disguise_ims_unregistered">Disfraz activo: IMS no está registrado</string>
     <string name="result_disguise_active">Disfraz temporal activo</string>
     <string name="result_restore_unconfirmed">Sustituciones borradas - IMS sin confirmar; revisa la SIM en Ajustes</string>
-    <string name="result_restored">Disfraz finalizado y sustituciones restauradas</string>
     <string name="result_apps_refreshed">Aplicaciones de destino actualizadas</string>
-    <string name="result_all_carrier_config_cleared">Se borraron todas las sustituciones de prueba de CarrierConfig</string>
+    <string name="result_all_carrier_config_cleared">Se solicitó borrar todas las sustituciones de prueba de CarrierConfig</string>
     <string name="error_no_sim_selected">No hay ninguna SIM utilizable seleccionada.</string>
     <string name="error_enable_layer">Activa al menos una capa.</string>
     <string name="error_network_needs_ready">La capa Red necesita una SIM LISTA; %1$s está %2$s.</string>
@@ -143,17 +146,16 @@
     <string name="error_read_sim_state">No se pudo leer el estado de la SIM: %1$s: %2$s</string>
     <string name="error_instrumentation_host">No se pudo iniciar el host de instrumentación de CarrierConfig.</string>
     <string name="error_shizuku_disconnected">Shizuku se desconectó. Reinícialo e inténtalo de nuevo.</string>
-    <string name="error_invalid_user_service">El UserService de Shizuku devolvió un binder no válido.</string>
     <string name="error_user_service_disconnected">El Carrier Override UserService se desconectó.</string>
     <string name="error_shizuku_api">Se necesita Shizuku API 11 o posterior.</string>
     <string name="error_shizuku_denied">Se denegó el permiso de Shizuku. Vuelve a autorizar esta aplicación entre las aplicaciones autorizadas de Shizuku.</string>
     <string name="error_shizuku_unreachable">No se pudo conectar con Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">UserService no pudo iniciarse: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">No se concedió el permiso de Shizuku. No se cambió nada.</string>
     <string name="error_sim_changed">Este subId ahora pertenece a otra SIM. La instantánea anterior no se escribió en la nueva tarjeta.</string>
     <string name="error_sim_identity_unavailable">No se pudo verificar la huella de la SIM. Reinicia o vuelve a insertar la SIM original antes de usar los datos de restauración guardados.</string>
     <string name="error_sim_identity_unbound">No se ha podido verificar la SIM original de este registro. Recupérala por otros medios antes de olvidar el registro.</string>
     <string name="error_real_sim_identity_unavailable">No se pudo guardar el MCC/MNC real de la SIM, por lo que no se aplicó la capa Red. Espera a que la SIM termine de cargarse o reinicia.</string>
+    <string name="error_network_snapshot_missing">No se guardó el MCC/MNC original de esta SIM. No se restauró nada. Revisa la SIM en Ajustes y reinicia el teléfono si es necesario.</string>
 
     <string name="notification_unknown_region">una región desconocida</string>
     <string name="notification_title">Haciéndose pasar por %1$s</string>
@@ -177,7 +179,6 @@
     <string name="unverified_sim">Verifica esta SIM antes de usar su identidad guardada.</string>
     <string name="notification_check_sim">Revisar los ajustes guardados de %1$s</string>
     <string name="operation_in_progress">Hay otra operación en curso. Vuelve a intentarlo cuando termine.</string>
-    <string name="wrong_card_session">El ajuste guardado pertenece a otra SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">¿Restaurar el país de las aplicaciones en %1$s?</string>
     <string name="forget_legacy">Olvidar el registro de recuperación anterior</string>

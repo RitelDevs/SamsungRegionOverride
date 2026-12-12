@@ -271,9 +271,10 @@ public final class CarrierConfigInstrumentation extends Instrumentation {
             String expectedIso, String effectiveIso, String reportedIso,
             Boolean expectedNameOverride, boolean actualNameOverride,
             String expectedName, String actualName) {
+        boolean clearedIsoOverride = expectedReceipt == null && (effectiveIso == null || effectiveIso.isEmpty());
         return java.util.Objects.equals(expectedReceipt, actualReceipt)
                 && (expectedIso == null || expectedIso.equalsIgnoreCase(reportedIso))
-                && (expectedReceipt == null || expectedIso == null || expectedIso.equalsIgnoreCase(effectiveIso))
+                && (expectedIso == null || clearedIsoOverride || expectedIso.equalsIgnoreCase(effectiveIso))
                 && (expectedNameOverride == null || expectedNameOverride == actualNameOverride)
                 && (expectedName == null || expectedName.equals(actualName));
     }

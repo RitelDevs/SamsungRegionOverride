@@ -106,7 +106,11 @@
     <string name="wipe_data_summary">清除應用程式資料。你將登出，本機資料也會被移除。</string>
 
     <string name="dialog_restore_without_markers_title">未記錄此 SIM 卡的資訊</string>
-    <string name="dialog_restore_without_markers_body">仍要還原時，將依目前的層開關執行。清除「應用程式國家/地區」會移除此 subId 的所有暫時 CarrierConfig 測試值。沒有快照時，重新啟動是更可靠的重設方式。 重新啟動不會重新啟用已停用的 SIM，請在系統設定中啟用。</string>
+    <string name="dialog_restore_without_markers_body">確認後只會清除「應用程式國家/地區」，不會還原 SIM 電信業者。這張 SIM 卡的所有暫時 CarrierConfig 測試值都會被清除，包括其他工具寫入的值。</string>
+    <string name="error_recovery_changed">這張 SIM 卡的還原記錄已變更。請檢查目前狀態後再試一次。</string>
+    <string name="forget_missing_network">忘記缺少原始值的電信業者記錄</string>
+    <string name="forget_missing_network_body">請先自行確認 %1$s 的實際電信業者已還原。此操作只會刪除缺少原始 MCC/MNC 的舊待還原標記，不會變更 SIM 卡或刪除其他層的記錄。</string>
+    <string name="result_network_record_forgotten">已忘記不完整的電信業者記錄，未變更 SIM 卡。</string>
     <string name="dialog_restore_anyway">仍要還原</string>
     <string name="dialog_clear_all_title">清除所有 CarrierConfig 測試覆寫？</string>
     <string name="dialog_clear_all_body">移除 sub %1$d 的暫時和永久 CarrierConfig 測試值，包括其他工具寫入的值。此操作不會還原 SIM 電信業者層，也無法重建其他工具設定的值。</string>
@@ -121,9 +125,8 @@
     <string name="result_disguise_ims_unregistered">偽裝已啟用 - IMS 未註冊</string>
     <string name="result_disguise_active">臨時偽裝已啟用</string>
     <string name="result_restore_unconfirmed">覆寫已清除 - IMS 未確認；請在設定中檢查 SIM</string>
-    <string name="result_restored">偽裝已結束，覆寫已還原</string>
     <string name="result_apps_refreshed">目標應用程式已重新整理</string>
-    <string name="result_all_carrier_config_cleared">已清除所有 CarrierConfig 測試覆寫</string>
+    <string name="result_all_carrier_config_cleared">已送出清除所有 CarrierConfig 測試覆寫的要求</string>
     <string name="error_no_sim_selected">未選擇可用的 SIM 卡。</string>
     <string name="error_enable_layer">請至少啟用一層。</string>
     <string name="error_network_needs_ready">SIM 電信業者層需要狀態為「就緒」的 SIM 卡；%1$s 目前為%2$s。</string>
@@ -141,17 +144,16 @@
     <string name="error_read_sim_state">無法讀取 SIM 狀態：%1$s：%2$s</string>
     <string name="error_instrumentation_host">無法啟動 CarrierConfig 插樁主機。</string>
     <string name="error_shizuku_disconnected">Shizuku 已中斷連線。請重新啟動後再試一次。</string>
-    <string name="error_invalid_user_service">Shizuku UserService 傳回無效的 Binder。</string>
     <string name="error_user_service_disconnected">Carrier Override UserService 已中斷連線。</string>
     <string name="error_shizuku_api">需要 Shizuku API 11 或更新版本。</string>
     <string name="error_shizuku_denied">Shizuku 權限遭到拒絕。請在 Shizuku 的已授權應用程式中重新允許此應用程式。</string>
     <string name="error_shizuku_unreachable">無法連線至 Shizuku：%1$s：%2$s</string>
-    <string name="error_user_service_start">UserService 啟動失敗：%1$s：%2$s</string>
     <string name="error_shizuku_not_granted">未取得 Shizuku 權限。未進行任何變更。</string>
     <string name="error_sim_changed">此 subId 現在屬於另一張 SIM 卡。舊快照未寫入新卡。</string>
     <string name="error_sim_identity_unavailable">無法驗證 SIM 卡指紋。使用已儲存的還原資料前，請重新啟動手機或重新插入原本的 SIM 卡。</string>
     <string name="error_sim_identity_unbound">無法驗證這筆記錄對應的原 SIM 卡。請先自行確認原卡已還原，再忘記這筆記錄。</string>
     <string name="error_real_sim_identity_unavailable">無法儲存 SIM 卡的真實 MCC/MNC，因此未套用 SIM 電信業者層。請等候 SIM 卡完成載入或重新啟動手機。</string>
+    <string name="error_network_snapshot_missing">未儲存這張 SIM 卡的原始 MCC/MNC，本次未執行還原。請在系統設定中檢查 SIM 卡，必要時重新啟動手機。</string>
 
     <string name="notification_unknown_region">未知地區</string>
     <string name="notification_title">正在偽裝成 %1$s</string>
@@ -175,7 +177,6 @@
     <string name="unverified_sim">請先驗證這張 SIM 卡，再使用已儲存的身分資料。</string>
     <string name="notification_check_sim">檢查%1$s已儲存的覆寫設定</string>
     <string name="operation_in_progress">另一項操作正在執行，請在完成後再試一次。</string>
-    <string name="wrong_card_session">已儲存的覆寫設定屬於另一張 SIM 卡。</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">要還原%1$s的「應用程式國家/地區」嗎？</string>
     <string name="forget_legacy">忘記舊還原記錄</string>

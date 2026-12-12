@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased
+## 4.1.0 - 2026-12-11
 
+Before upgrading from 4.0.x, restore each active or pending session in the old app. Keep the original
+installation and its data: a legacy record without a verified SIM fingerprint cannot be restored
+automatically in 4.1.0.
+
+- Save originals and pending writes together, reject stale confirmations and notification actions,
+  and retain recovery state when storage or the service fails. A missing operator original blocks
+  both steps of a combined restore before either is journaled.
+- Recheck SIM readiness before operator writes, verify the card during IMS observation and recheck
+  the restored label afterward. A conflicting effective Country value now prevents a false success.
+- Share concurrent service connections, allow cancellation until execution, and load long target-app
+  lists on demand with a bounded icon cache.
 - Record each requested layer’s confirmed, skipped or uncertain result. A wholly unsuccessful
   single-layer operation reports an error. A missing display-name confirmation keeps Restore available.
 - Capture originals for each new session and coordinate physical-SIM ownership across participating

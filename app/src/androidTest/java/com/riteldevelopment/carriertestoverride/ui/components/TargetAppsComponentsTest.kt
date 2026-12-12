@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -73,6 +74,38 @@ class TargetAppsComponentsTest {
         compose.onNodeWithText("Galaxy Store").assertIsDisplayed()
         compose.onNodeWithText(stopAndOpen).assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test
+    fun longPanelIdentifiesDuplicatePackagesAndComposesRowsOnDemand() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val apps = listOf(
+            TargetApp("com.first", "Store", installed = true),
+            TargetApp("com.other", "STORE", installed = false),
+        ) + List(100) { index -> TargetApp("com.example.app$index", "App $index", installed = true) }
+
+        compose.setContent {
+            CarrierOverrideTheme(darkTheme = true, dynamicColor = false) {
+                TargetAppsPanel(
+                    apps = apps,
+                    wipeMode = WipeMode.NONE,
+                    relaunch = false,
+                    enabled = true,
+                    onWipeModeChange = {},
+                    onRelaunchChange = {},
+                    onRun = {},
+                    onChoose = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText(context.getString(R.string.target_apps_heading)).performClick()
+        compose.onNodeWithText("com.first").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.target_app_not_installed, "com.other")).assertIsDisplayed()
+        compose.onNodeWithText(apps.last().label).assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+            .performScrollToIndex(apps.lastIndex)
+        compose.onNodeWithText(apps.last().label).assertIsDisplayed()
     }
 
     @Test

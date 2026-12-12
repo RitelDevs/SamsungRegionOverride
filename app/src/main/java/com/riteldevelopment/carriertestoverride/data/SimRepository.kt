@@ -35,6 +35,8 @@ data class SimInfo(
     val cardFingerprint: String? = null,
     val needsVerification: Boolean = false,
     val legacyRecovery: Boolean = false,
+    val recoveryRevision: String? = null,
+    val incompleteNetworkRecord: Boolean = false,
 ) {
     /** Only a fully loaded SIM exposes the IccRecords the SIM identity layer rewrites. */
     val isReady: Boolean get() = simState == TelephonyManager.SIM_STATE_READY
@@ -206,6 +208,8 @@ class SimRepository(context: Context, private val store: OverrideStore) {
             cardFingerprint = fingerprint,
             needsVerification = card.needsVerification,
             legacyRecovery = card.needsVerification && store.hasLegacyUnboundState(subId),
+            recoveryRevision = card.revision,
+            incompleteNetworkRecord = card.incompleteNetworkRecord,
             isDefaultData = SubscriptionManager.isValidSubscriptionId(dataSubId) && subId == dataSubId,
         )
     }

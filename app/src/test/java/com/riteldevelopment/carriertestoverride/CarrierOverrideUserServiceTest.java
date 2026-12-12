@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import android.telephony.TelephonyManager;
+
 import org.junit.Test;
 
 public final class CarrierOverrideUserServiceTest {
@@ -152,6 +154,46 @@ public final class CarrierOverrideUserServiceTest {
     }
 
     @Test
+    public void replacementCardCannotReportRegistrationOrLossForTheSelectedSim() {
+        FakeImsProbe apply = new FakeImsProbe();
+        apply.registerAtRead = 1;
+        apply.dropAtRead = 9;
+        apply.cardChangesAt = 9;
+        assertEquals(OperationReport.Ims.UNCONFIRMED, CarrierOverrideUserService.observeApply(apply, true).ims);
+
+        FakeImsProbe restore = new FakeImsProbe();
+        restore.registerAtRead = 1;
+        restore.cardChangesAt = 14;
+        assertUnconfirmed(CarrierOverrideUserService.observeImsRecovery(restore));
+        assertEquals(14, restore.reads);
+    }
+
+    @Test
+    public void unreadableCardBreaksTheStableRunButDoesNotEndTheWindow() {
+        for (int failureAt : new int[]{13, 14}) {
+            FakeImsProbe probe = new FakeImsProbe();
+            probe.registerAtRead = 1;
+            probe.cardUnreadableAt = failureAt;
+            OperationReport.Ims expected = failureAt == 13
+                    ? OperationReport.Ims.REGISTERED : OperationReport.Ims.UNCONFIRMED;
+            assertEquals(expected, CarrierOverrideUserService.observeRecovery(probe).ims);
+            assertEquals(16, probe.reads);
+            assertEquals(15000L, probe.elapsedMillis);
+        }
+    }
+
+    @Test
+    public void missingReadinessAfterCountryReloadSkipsTheNetworkWriteOnly() {
+        CarrierOverrideUserService.Result result = new CarrierOverrideUserService.Result("APPLY", 5, true, true);
+        CarrierOverrideUserService.applyLayers(result, () -> {
+            TelephonyBridge.requireReadyState(TelephonyManager.SIM_STATE_NOT_READY);
+            throw new AssertionError("a non-ready SIM must not be written");
+        }, () -> "reloaded");
+        assertEquals(OperationReport.Layer.SUCCESS, result.country);
+        assertEquals(OperationReport.Layer.SKIPPED, result.sim);
+    }
+
+    @Test
     public void missingOriginalWithNoMarkersSkipsCountryRestore() {
         CarrierOverrideUserService.Result result = new CarrierOverrideUserService.Result("RESTORE", 5, true, true);
         CarrierOverrideUserService.restoreLayers(result, false,
@@ -218,6 +260,47 @@ public final class CarrierOverrideUserServiceTest {
         assertFalse(result.report().displayNameRestored);
     }
 
+    @Test
+    public void unconfirmedNetworkRecoveryCannotWriteTheLabelEvenWithoutCountry() {
+        CarrierOverrideUserService.Result result = new CarrierOverrideUserService.Result("RESTORE", 5, true, false);
+        result.sim = OperationReport.Layer.UNCERTAIN;
+        CarrierOverrideUserService.restoreDisplayName(result, true, "Personal", 2,
+                () -> { throw new AssertionError("unexpected label write"); });
+        assertFalse(result.report().displayNameRestored);
+    }
+
+    @Test
+    public void delayedLabelChangeKeepsOnlyTheLabelPendingWithoutWritingAgain() {
+        CarrierOverrideUserService.Result result = new CarrierOverrideUserService.Result("RESTORE", 5, false, true);
+        result.country = OperationReport.Layer.SUCCESS;
+        int[] writes = {0};
+        CarrierOverrideUserService.restoreDisplayName(result, true, "Personal", 2, () -> {
+            writes[0]++;
+            return "confirmed";
+        });
+        assertTrue(result.nameConfirmed);
+        FakeImsProbe probe = new FakeImsProbe();
+        probe.registerAtRead = 1;
+        CarrierOverrideUserService.finishRecovery(result, probe, true, "Personal", 2, () -> {
+            assertEquals(15000L, probe.elapsedMillis);
+            return new String[]{"Personal", "3"};
+        });
+        assertEquals(1, writes[0]);
+        assertFalse(result.report().displayNameRestored);
+        assertEquals(OperationReport.Layer.SUCCESS, result.country);
+        assertEquals(OperationReport.Ims.REGISTERED, result.ims);
+    }
+
+    @Test
+    public void unreadableLabelAfterObservationDoesNotUndoConfirmedLayersOrRetryAWrite() {
+        CarrierOverrideUserService.Result result = new CarrierOverrideUserService.Result("RESTORE", 5, true, true);
+        result.sim = result.country = OperationReport.Layer.SUCCESS;
+        CarrierOverrideUserService.finishRecovery(result, new FakeImsProbe(), true, "Personal", 2,
+                () -> { throw new IllegalStateException("selected SIM no longer available"); });
+        assertFalse(result.report().displayNameRestored);
+        assertEquals(2, result.report().succeededCount());
+    }
+
     private static void assertUnconfirmed(String result) {
         // The repository parses this marker independently of layer success/failure.
         assertTrue(result.startsWith(CarrierOverrideUserService.IMS_RECOVERY_UNCONFIRMED));
@@ -228,6 +311,8 @@ public final class CarrierOverrideUserServiceTest {
         int registerAtRead = Integer.MAX_VALUE;
         int failAtRead = Integer.MAX_VALUE;
         int dropAtRead = Integer.MAX_VALUE;
+        int cardChangesAt = Integer.MAX_VALUE;
+        int cardUnreadableAt = Integer.MAX_VALUE;
         boolean voiceAvailable = true;
         boolean voiceUnreadable;
         boolean interruptPause;
@@ -248,6 +333,12 @@ public final class CarrierOverrideUserServiceTest {
         public boolean isVoiceAvailable() {
             if (voiceUnreadable) throw new SecurityException("Voice unavailable");
             return voiceAvailable;
+        }
+
+        @Override
+        public boolean isSelectedCard() {
+            if (reads == cardUnreadableAt) throw new IllegalStateException("SIM identity unavailable");
+            return reads < cardChangesAt;
         }
 
         @Override

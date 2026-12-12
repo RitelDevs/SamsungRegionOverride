@@ -44,13 +44,18 @@ when both fail. Expand local details to distinguish an override failure from unc
   local operation details. `ERROR` means no requested layer succeeded. If one of two succeeded the
   result is `PARTIAL`. A skipped layer keeps its previous state. An uncertain write requires recovery.
 - For `failure=DISPLAY_NAME`, the subscription label still needs attention. Retry Restore for that SIM.
+- For `failure=SESSION_RELEASE`, the layer receipt is still valid. Keep the owning app and its data.
+  The next operation on the same SIM can reuse the saved token. Do not repeat a confirmed telephony
+  write merely to clean up a lease.
+- `operation=FORGET_INCOMPLETE_NETWORK` acknowledges an old pending record without an original MCC/MNC.
+  It does not write to telephony, verify calls, or clear other layers.
 - For `failure=IMS`, ask for the before, after and restore observations. `ims=UNCONFIRMED` indicates
   insufficient evidence of recovery. `UNKNOWN` can mean the service returned no usable observation.
 - For `failure=OPERATION`, inspect the app version, stage and runtime availability before requesting
   a focused reproduction on the affected firmware.
 
-The IMS reports in issues [#3](https://github.com/Ritel-T/SamsungRegionOverride/issues/3) and
-[#4](https://github.com/Ritel-T/SamsungRegionOverride/issues/4) concern the global SIM operator override.
+The IMS reports in issues [#3](https://github.com/RitelDevs/SamsungRegionOverride/issues/3) and
+[#4](https://github.com/RitelDevs/SamsungRegionOverride/issues/4) concern the global SIM operator override.
 If App country alone satisfies the target app, leaving SIM operator off may reduce exposure, but does
 not guarantee that IMS will remain registered. Do not report a successful override or a short healthy
 IMS sample as proof that the underlying IMS limitation is fixed.

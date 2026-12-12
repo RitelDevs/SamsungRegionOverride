@@ -8,6 +8,7 @@ import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.TargetApps
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -41,7 +42,16 @@ data class TargetApp(
     val packageName: String,
     val label: String,
     val installed: Boolean,
-)
+) {
+    internal val labelKey = label.trim().lowercase(Locale.ROOT)
+    internal val packageKey = packageName.lowercase(Locale.ROOT)
+}
+
+internal fun List<TargetApp>.matchingTargets(query: String): List<TargetApp> {
+    val needle = query.trim().lowercase(Locale.ROOT)
+    if (needle.isEmpty()) return this
+    return filter { needle in it.labelKey || needle in it.packageKey }
+}
 
 /**
  * Resolves the chosen target packages to something displayable, and offers the full app list to choose
@@ -62,7 +72,9 @@ class TargetAppRepository(
 
     /** Packages shown in the manual refresh panel: the user's choice, or built-in defaults if unset. */
     fun selectedPackages(): List<String> =
-        (store.targetPackages() ?: TargetApps.defaultPackages().toList()).filterNot(TargetApps::isRecoveryApp)
+        (store.targetPackages() ?: TargetApps.defaultPackages().toList())
+            .filterNot(TargetApps::isRecoveryApp)
+            .distinct()
 
     /** True while the built-in defaults are in force, so the UI can offer "reset" only when it means something. */
     fun usingDefaults(): Boolean = store.targetPackages() == null
@@ -71,13 +83,11 @@ class TargetAppRepository(
 
     fun resetToDefaults() = store.clearTargetPackages()
 
-    fun scan(): List<TargetApp> = selectedPackages().map { packageName ->
-        val info = applicationInfo(packageName)
-        TargetApp(
-            packageName = packageName,
-            label = label(packageName, info),
-            installed = info != null,
-        )
+    suspend fun scan(): List<TargetApp> = withContext(io) {
+        selectedPackages().map { packageName ->
+            ensureActive()
+            resolve(packageName)
+        }
     }
 
     /**
@@ -92,39 +102,36 @@ class TargetAppRepository(
      * Suspending because this decodes a few hundred labels and must not run on the main thread.
      */
     suspend fun installedApps(): List<TargetApp> = withContext(io) {
-        val launchable = runCatching {
+        val launchable = try {
             packageManager.queryIntentActivities(LAUNCHER_INTENT, 0)
-                .mapNotNull { it.activityInfo?.applicationInfo }
-        }.getOrDefault(emptyList())
+        } catch (_: RuntimeException) {
+            emptyList()
+        }
 
         val found = LinkedHashMap<String, TargetApp>()
-        launchable.forEach { info ->
-            if (TargetApps.isRecoveryApp(info.packageName)) return@forEach
-            found[info.packageName] = TargetApp(
-                packageName = info.packageName,
-                label = label(info.packageName, info),
-                installed = true,
-            )
+        launchable.forEach { activity ->
+            ensureActive()
+            val info = activity.activityInfo?.applicationInfo ?: return@forEach
+            val packageName = info.packageName ?: return@forEach
+            if (TargetApps.isRecoveryApp(packageName)) return@forEach
+            found.getOrPut(packageName) { resolve(packageName, info) }
         }
         selectedPackages().forEach { packageName ->
-            if (found.containsKey(packageName)) return@forEach
-            val info = applicationInfo(packageName)
-            found[packageName] = TargetApp(
-                packageName = packageName,
-                label = label(packageName, info),
-                installed = info != null,
-            )
+            ensureActive()
+            found.getOrPut(packageName) { resolve(packageName) }
         }
-        found.values.sortedBy { it.label.lowercase(Locale.ROOT) }
+        ensureActive()
+        found.values.sortedWith(compareBy(TargetApp::labelKey, TargetApp::packageName))
     }
 
-    private fun applicationInfo(packageName: String): ApplicationInfo? =
-        runCatching { packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
-
-    private fun label(packageName: String, info: ApplicationInfo?): String =
-        info?.let { runCatching { packageManager.getApplicationLabel(it).toString() }.getOrNull() }
+    private fun resolve(packageName: String, launcherInfo: ApplicationInfo? = null): TargetApp {
+        val info = launcherInfo ?: runCatching { packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
+        val label = info?.let { runCatching { packageManager.getApplicationLabel(it).toString() }.getOrNull() }
+            ?.trim()?.takeIf(String::isNotEmpty)
             ?: FALLBACK_LABELS[packageName]
             ?: packageName.substringAfterLast('.')
+        return TargetApp(packageName, label, installed = info != null)
+    }
 
     private companion object {
         val LAUNCHER_INTENT: Intent =

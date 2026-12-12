@@ -57,6 +57,8 @@ import com.riteldevelopment.carriertestoverride.data.flagEmoji
 import com.riteldevelopment.carriertestoverride.ui.theme.TabularFigures
 import java.util.Locale
 
+internal val SimInfo.hasUnconfirmedWrite: Boolean get() = flags.simPending || flags.appCountryPending
+
 /**
  * Picking the subscription every later operation writes to.
  *
@@ -316,15 +318,19 @@ private fun SimCard(
             )
         }
 
-        // Both badges are always drawn, never only the active ones: the empty pair is the statement
-        // "this tool has written nothing to this SIM", which is exactly what decides whether restore has
-        // anything to do.
-        //
-        // The weight pins them to the bottom edge, so when the sibling card is taller the two badge rows
-        // still line up with each other instead of floating at different heights.
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(8.dp))
-        Row(
+        val recoveryHint = when {
+            sim.needsVerification || sim.cardFingerprint == null -> stringResource(R.string.verify_sim)
+            sim.hasUnconfirmedWrite -> stringResource(
+                R.string.notification_check_sim, stringResource(R.string.sim_number, sim.slotIndex + 1),
+            )
+            sim.flags.displayNamePending && !sim.countryLayerLive -> stringResource(R.string.saved_label_pending)
+            else -> null
+        }
+        if (recoveryHint != null) {
+            MicroLabel(text = recoveryHint, color = scheme.error)
+        } else Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {

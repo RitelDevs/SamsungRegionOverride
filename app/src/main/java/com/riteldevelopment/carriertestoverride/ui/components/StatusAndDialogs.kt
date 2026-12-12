@@ -69,6 +69,11 @@ fun OverrideDialogs(
             Confirmation(stringResource(R.string.forget_legacy), stringResource(R.string.forget_legacy_body, slot),
                 stringResource(R.string.forget_legacy), onDismiss, { onConfirmDialog(dialog) })
         }
+        is DialogRequest.ForgetIncompleteNetwork -> {
+            val slot = stringResource(R.string.sim_number, dialog.sim.slotIndex + 1)
+            Confirmation(stringResource(R.string.forget_missing_network), stringResource(R.string.forget_missing_network_body, slot),
+                stringResource(R.string.forget_missing_network), onDismiss, { onConfirmDialog(dialog) })
+        }
         is DialogRequest.RestoreWithoutMarkers -> {
             val sim = dialog.sim
             AlertDialog(

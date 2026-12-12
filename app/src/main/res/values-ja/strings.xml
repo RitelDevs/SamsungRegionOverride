@@ -106,7 +106,11 @@
     <string name="wipe_data_summary">アプリデータを消去します。ログアウトされ、ローカルデータも削除されます。</string>
 
     <string name="dialog_restore_without_markers_title">この SIM の記録がありません</string>
-    <string name="dialog_restore_without_markers_body">このまま復元すると、現在のレイヤースイッチに従って処理します。「アプリの国/地域」を消去すると、この subId の一時的な CarrierConfig テスト値がすべて削除されます。スナップショットがない場合は、再起動の方が確実にリセットできます。 再起動しても無効な SIM は有効になりません。設定で有効にしてください。</string>
+    <string name="dialog_restore_without_markers_body">「アプリの国/地域」のみを消去します。他のツールが設定した値を含め、この SIM の一時的な CarrierConfig テスト値がすべて削除されます。SIM 事業者は復元されません。</string>
+    <string name="error_recovery_changed">この SIM の復元記録が変更されました。現在の状態を確認してから、もう一度お試しください。</string>
+    <string name="forget_missing_network">不完全な事業者記録を削除</string>
+    <string name="forget_missing_network_body">まず、%1$s が本来の通信事業者に戻っていることをご自身で確認してください。元の MCC/MNC がない古い復元待ちの記録のみを削除します。SIM の変更や他のレイヤーの記録の削除は行いません。</string>
+    <string name="result_network_record_forgotten">不完全な事業者記録を削除しました。SIM は変更されていません。</string>
     <string name="dialog_restore_anyway">このまま復元</string>
     <string name="dialog_clear_all_title">すべての CarrierConfig テストオーバーライドを消去しますか？</string>
     <string name="dialog_clear_all_body">他のツールが書き込んだ値を含め、sub %1$d の一時的および永続的な CarrierConfig テスト値を削除します。SIM 事業者レイヤーは復元されず、他のツールの値を再構築することもできません。</string>
@@ -121,9 +125,8 @@
     <string name="result_disguise_ims_unregistered">偽装は有効です - IMS は未登録です</string>
     <string name="result_disguise_active">一時的な偽装が有効です</string>
     <string name="result_restore_unconfirmed">オーバーライド解除済み - IMS 未確認。設定で SIM を確認</string>
-    <string name="result_restored">偽装を終了し、オーバーライドを復元しました</string>
     <string name="result_apps_refreshed">対象アプリを更新しました</string>
-    <string name="result_all_carrier_config_cleared">すべての CarrierConfig テストオーバーライドを消去しました</string>
+    <string name="result_all_carrier_config_cleared">すべての CarrierConfig テストオーバーライドの消去をリクエストしました</string>
     <string name="error_no_sim_selected">使用可能な SIM が選択されていません。</string>
     <string name="error_enable_layer">少なくとも 1 つのレイヤーを有効にしてください。</string>
     <string name="error_network_needs_ready">SIM 事業者レイヤーには準備完了の SIM が必要です。%1$s の状態は「%2$s」です。</string>
@@ -141,17 +144,16 @@
     <string name="error_read_sim_state">SIM の状態を読み取れませんでした：%1$s：%2$s</string>
     <string name="error_instrumentation_host">CarrierConfig インストルメンテーションホストを起動できませんでした。</string>
     <string name="error_shizuku_disconnected">Shizuku との接続が切れました。再起動してからもう一度お試しください。</string>
-    <string name="error_invalid_user_service">Shizuku UserService から無効な Binder が返されました。</string>
     <string name="error_user_service_disconnected">Carrier Override UserService との接続が切れました。</string>
     <string name="error_shizuku_api">Shizuku API 11 以降が必要です。</string>
     <string name="error_shizuku_denied">Shizuku の権限が拒否されました。Shizuku の承認済みアプリで、このアプリを再度許可してください。</string>
     <string name="error_shizuku_unreachable">Shizuku に接続できませんでした：%1$s：%2$s</string>
-    <string name="error_user_service_start">UserService を起動できませんでした：%1$s：%2$s</string>
     <string name="error_shizuku_not_granted">Shizuku の権限が付与されませんでした。変更は行われていません。</string>
     <string name="error_sim_changed">この subId は別の SIM に割り当てられています。以前のスナップショットは新しい SIM に書き込まれていません。</string>
     <string name="error_sim_identity_unavailable">SIM のフィンガープリントを確認できませんでした。保存済みの復元データを使用する前に、端末を再起動するか元の SIM を挿し直してください。</string>
     <string name="error_sim_identity_unbound">この記録の元の SIM を確認できません。記録を削除する前に、元の SIM の復旧を別途確認してください。</string>
     <string name="error_real_sim_identity_unavailable">SIM の実際の MCC/MNC を保存できなかったため、SIM 事業者レイヤーは適用されませんでした。SIM の読み込みが完了するまで待つか、端末を再起動してください。</string>
+    <string name="error_network_snapshot_missing">この SIM の元の MCC/MNC が保存されていないため、復元は行われませんでした。設定で SIM を確認し、必要に応じて端末を再起動してください。</string>
 
     <string name="notification_unknown_region">不明な地域</string>
     <string name="notification_title">%1$s に偽装中</string>
@@ -175,7 +177,6 @@
     <string name="unverified_sim">保存した識別情報を使用する前に、この SIM を確認してください。</string>
     <string name="notification_check_sim">%1$s の保存済みの上書き設定を確認</string>
     <string name="operation_in_progress">別の操作を実行中です。完了後にもう一度お試しください。</string>
-    <string name="wrong_card_session">保存済みの上書き設定は別の SIM のものです。</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">%1$s の「アプリの国/地域」を復元しますか？</string>
     <string name="forget_legacy">古い復元記録を削除</string>

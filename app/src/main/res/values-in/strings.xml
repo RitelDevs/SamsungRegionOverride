@@ -106,7 +106,11 @@
     <string name="wipe_data_summary">Menghapus data aplikasi. Anda akan keluar dan data lokal akan dihapus.</string>
 
     <string name="dialog_restore_without_markers_title">Tidak ada catatan untuk SIM ini</string>
-    <string name="dialog_restore_without_markers_body">Pemulihan tetap menggunakan sakelar lapisan saat ini. Menghapus Negara aplikasi akan menghapus semua nilai uji CarrierConfig sementara pada subId ini. Tanpa snapshot, memulai ulang perangkat lebih andal untuk menyetel ulang. Memulai ulang tidak mengaktifkan SIM yang dinonaktifkan; aktifkan di Setelan.</string>
+    <string name="dialog_restore_without_markers_body">Hanya Negara aplikasi yang akan dihapus. Semua nilai uji CarrierConfig sementara pada SIM ini akan dihapus, termasuk yang ditetapkan oleh alat lain. Operator SIM tidak akan dipulihkan.</string>
+    <string name="error_recovery_changed">Catatan pemulihan SIM ini telah berubah. Periksa status terkini dan coba lagi.</string>
+    <string name="forget_missing_network">Hapus catatan operator yang tidak lengkap</string>
+    <string name="forget_missing_network_body">Pastikan sendiri terlebih dahulu bahwa operator asli pada %1$s sudah kembali. Hanya catatan pemulihan lama yang tertunda tanpa MCC/MNC asli yang akan dihapus. SIM tidak akan diubah dan catatan lapisan lain tidak akan dihapus.</string>
+    <string name="result_network_record_forgotten">Catatan operator yang tidak lengkap telah dihapus. SIM tidak diubah.</string>
     <string name="dialog_restore_anyway">Tetap pulihkan</string>
     <string name="dialog_clear_all_title">Hapus semua override uji CarrierConfig?</string>
     <string name="dialog_clear_all_body">Menghapus nilai uji CarrierConfig sementara dan persisten pada sub %1$d, termasuk nilai dari alat lain. Ini tidak memulihkan lapisan Jaringan dan tidak dapat membuat ulang nilai alat lain.</string>
@@ -121,9 +125,8 @@
     <string name="result_disguise_ims_unregistered">Penyamaran aktif - IMS tidak terdaftar</string>
     <string name="result_disguise_active">Penyamaran sementara aktif</string>
     <string name="result_restore_unconfirmed">Override dihapus - IMS belum dikonfirmasi; periksa SIM di Setelan</string>
-    <string name="result_restored">Penyamaran berakhir dan override dipulihkan</string>
     <string name="result_apps_refreshed">Aplikasi target diperbarui</string>
-    <string name="result_all_carrier_config_cleared">Semua override uji CarrierConfig dihapus</string>
+    <string name="result_all_carrier_config_cleared">Permintaan untuk menghapus semua override uji CarrierConfig telah dikirim</string>
     <string name="error_no_sim_selected">Tidak ada SIM yang dapat digunakan.</string>
     <string name="error_enable_layer">Aktifkan setidaknya satu lapisan.</string>
     <string name="error_network_needs_ready">Lapisan Jaringan memerlukan SIM berstatus READY; %1$s berstatus %2$s.</string>
@@ -141,17 +144,16 @@
     <string name="error_read_sim_state">Tidak dapat membaca status SIM: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Tidak dapat memulai host instrumentasi CarrierConfig.</string>
     <string name="error_shizuku_disconnected">Shizuku terputus. Mulai ulang lalu coba lagi.</string>
-    <string name="error_invalid_user_service">Shizuku UserService mengembalikan binder yang tidak valid.</string>
     <string name="error_user_service_disconnected">Carrier Override UserService terputus.</string>
     <string name="error_shizuku_api">Memerlukan Shizuku API 11 atau yang lebih baru.</string>
     <string name="error_shizuku_denied">Izin Shizuku ditolak. Izinkan lagi aplikasi ini di daftar aplikasi resmi Shizuku.</string>
     <string name="error_shizuku_unreachable">Tidak dapat menjangkau Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">UserService gagal dimulai: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Izin Shizuku tidak diberikan. Tidak ada perubahan.</string>
     <string name="error_sim_changed">subId ini sekarang milik SIM lain. Snapshot lama tidak ditulis ke kartu baru.</string>
     <string name="error_sim_identity_unavailable">Sidik jari SIM tidak dapat diverifikasi. Mulai ulang perangkat atau masukkan kembali SIM asli sebelum menggunakan data pemulihan tersimpan.</string>
     <string name="error_sim_identity_unbound">SIM asli untuk catatan ini tidak dapat diverifikasi. Pulihkan SIM tersebut secara terpisah sebelum menghapus catatan.</string>
     <string name="error_real_sim_identity_unavailable">MCC/MNC asli SIM tidak dapat disimpan, sehingga lapisan Jaringan tidak diterapkan. Tunggu hingga SIM selesai dimuat atau mulai ulang perangkat.</string>
+    <string name="error_network_snapshot_missing">MCC/MNC asli untuk SIM ini tidak tersimpan. Tidak ada yang dipulihkan. Periksa SIM di Setelan dan mulai ulang ponsel jika perlu.</string>
 
     <string name="notification_unknown_region">wilayah yang tidak diketahui</string>
     <string name="notification_title">Menyamar sebagai %1$s</string>
@@ -175,7 +177,6 @@
     <string name="unverified_sim">Verifikasi SIM ini sebelum menggunakan identitas yang tersimpan.</string>
     <string name="notification_check_sim">Periksa setelan pengganti yang tersimpan untuk %1$s</string>
     <string name="operation_in_progress">Operasi lain sedang berlangsung. Coba lagi setelah operasi tersebut selesai.</string>
-    <string name="wrong_card_session">Setelan pengganti yang tersimpan milik SIM lain.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Pulihkan negara aplikasi di %1$s?</string>
     <string name="forget_legacy">Hapus catatan pemulihan lama</string>

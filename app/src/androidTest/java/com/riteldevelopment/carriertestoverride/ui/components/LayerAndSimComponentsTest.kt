@@ -91,6 +91,38 @@ class LayerAndSimComponentsTest {
     }
 
     @Test
+    fun simCardDistinguishesNormalRenameUnconfirmedWriteAndNameOnlyRecovery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val set = context.getString(R.string.badge_set)
+        val check = context.getString(R.string.notification_check_sim, context.getString(R.string.sim_number, 1))
+        val namePending = context.getString(R.string.saved_label_pending)
+        val applied = OverrideStore.Flags(true, true, displayNamePending = true)
+        var flags by mutableStateOf(applied)
+        val sim = SimInfo(
+            0, 11, TelephonyManager.SIM_STATE_READY, "46001", "Carrier", "cn", applied,
+            OverrideStore.Snapshot("23430", "Original", "gb", "Work", 2), cardFingerprint = "card",
+        )
+        compose.setContent {
+            CarrierOverrideTheme(darkTheme = true, dynamicColor = false) {
+                SimSelector(listOf(sim.copy(flags = flags)), 1, sim.subId, null, true, {})
+            }
+        }
+
+        compose.onNodeWithText(set).assertIsDisplayed()
+        compose.onNodeWithText(namePending).assertDoesNotExist()
+        flags = applied.copy(simPending = true)
+        compose.onNodeWithText(check).assertIsDisplayed()
+        compose.onNodeWithText(set).assertDoesNotExist()
+        flags = applied.copy(appCountryPending = true)
+        compose.onNodeWithText(check).assertIsDisplayed()
+        compose.onNodeWithText(set).assertDoesNotExist()
+        flags = OverrideStore.Flags(false, false, displayNamePending = true)
+        compose.onNodeWithText(namePending).assertIsDisplayed()
+        compose.onNodeWithText(check).assertDoesNotExist()
+        compose.onNodeWithText(set).assertDoesNotExist()
+    }
+
+    @Test
     fun dataBadgeDoesNotMoveOneSimCardsIdentityRowsLower() {
         val emptyFlags = OverrideStore.Flags(simIdentity = false, appCountry = false)
         val emptySnapshot = OverrideStore.Snapshot(

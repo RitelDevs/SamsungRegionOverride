@@ -106,7 +106,11 @@
     <string name="wipe_data_summary">ลบข้อมูลแอป คุณจะออกจากระบบและข้อมูลในเครื่องจะถูกลบ</string>
 
     <string name="dialog_restore_without_markers_title">ไม่มีบันทึกสำหรับ SIM นี้</string>
-    <string name="dialog_restore_without_markers_body">หากคืนค่าต่อ ระบบจะใช้สวิตช์ของแต่ละชั้นตามค่าปัจจุบัน การล้างประเทศของแอปจะลบค่าทดสอบ CarrierConfig ชั่วคราวทั้งหมดใน subId นี้ หากไม่มีสแนปช็อต การรีสตาร์ทเป็นวิธีรีเซ็ตที่น่าเชื่อถือกว่า การรีสตาร์ทจะไม่เปิดใช้งาน SIM ที่ปิดไว้ โปรดเปิดใช้งานในการตั้งค่า</string>
+    <string name="dialog_restore_without_markers_body">ระบบจะล้างเฉพาะประเทศของแอป โดยจะลบค่าทดสอบ CarrierConfig ชั่วคราวทั้งหมดของซิมนี้ รวมถึงค่าที่เครื่องมืออื่นตั้งไว้ แต่จะไม่คืนค่าผู้ให้บริการ SIM</string>
+    <string name="error_recovery_changed">บันทึกการกู้คืนของซิมนี้มีการเปลี่ยนแปลง โปรดตรวจสอบสถานะปัจจุบันแล้วลองอีกครั้ง</string>
+    <string name="forget_missing_network">ลบบันทึกผู้ให้บริการที่ไม่สมบูรณ์</string>
+    <string name="forget_missing_network_body">โปรดตรวจสอบด้วยตนเองก่อนว่า %1$s กลับมาใช้ผู้ให้บริการจริงแล้ว ระบบจะลบเฉพาะบันทึกเก่าที่รอกู้คืนและไม่มี MCC/MNC เดิมเท่านั้น โดยจะไม่เปลี่ยนแปลงซิมหรือลบบันทึกของชั้นอื่น</string>
+    <string name="result_network_record_forgotten">ลบบันทึกผู้ให้บริการที่ไม่สมบูรณ์แล้ว ไม่มีการเปลี่ยนแปลงซิม</string>
     <string name="dialog_restore_anyway">คืนค่าต่อ</string>
     <string name="dialog_clear_all_title">ล้างการแทนที่ทดสอบ CarrierConfig ทั้งหมดหรือไม่</string>
     <string name="dialog_clear_all_body">ลบค่าทดสอบ CarrierConfig แบบชั่วคราวและถาวรใน sub %1$d รวมถึงค่าจากเครื่องมืออื่น แต่จะไม่คืนค่าชั้นเครือข่ายและไม่สามารถสร้างค่าของเครื่องมืออื่นขึ้นใหม่ได้</string>
@@ -121,9 +125,8 @@
     <string name="result_disguise_ims_unregistered">การจำลองทำงาน - IMS ไม่ได้ลงทะเบียน</string>
     <string name="result_disguise_active">การจำลองชั่วคราวทำงานอยู่</string>
     <string name="result_restore_unconfirmed">ล้างการแทนที่แล้ว - ยังไม่ยืนยัน IMS โปรดตรวจสอบ SIM ในการตั้งค่า</string>
-    <string name="result_restored">สิ้นสุดการจำลองและคืนค่าการแทนที่แล้ว</string>
     <string name="result_apps_refreshed">รีเฟรชแอปเป้าหมายแล้ว</string>
-    <string name="result_all_carrier_config_cleared">ล้างการแทนที่ทดสอบ CarrierConfig ทั้งหมดแล้ว</string>
+    <string name="result_all_carrier_config_cleared">ส่งคำขอล้างการแทนที่ทดสอบ CarrierConfig ทั้งหมดแล้ว</string>
     <string name="error_no_sim_selected">ไม่ได้เลือก SIM ที่ใช้งานได้</string>
     <string name="error_enable_layer">เปิดอย่างน้อยหนึ่งชั้น</string>
     <string name="error_network_needs_ready">ชั้นเครือข่ายต้องใช้ SIM ที่มีสถานะ READY แต่ %1$s มีสถานะ %2$s</string>
@@ -141,17 +144,16 @@
     <string name="error_read_sim_state">อ่านสถานะ SIM ไม่ได้: %1$s: %2$s</string>
     <string name="error_instrumentation_host">เริ่มโฮสต์เครื่องมือวัด CarrierConfig ไม่ได้</string>
     <string name="error_shizuku_disconnected">Shizuku ยกเลิกการเชื่อมต่อ โปรดเริ่มใหม่แล้วลองอีกครั้ง</string>
-    <string name="error_invalid_user_service">Shizuku UserService ส่งคืน Binder ที่ไม่ถูกต้อง</string>
     <string name="error_user_service_disconnected">Carrier Override UserService ยกเลิกการเชื่อมต่อ</string>
     <string name="error_shizuku_api">ต้องใช้ Shizuku API 11 หรือใหม่กว่า</string>
     <string name="error_shizuku_denied">สิทธิ์ Shizuku ถูกปฏิเสธ โปรดอนุญาตแอปนี้อีกครั้งในรายการแอปที่ได้รับอนุญาตของ Shizuku</string>
     <string name="error_shizuku_unreachable">ติดต่อ Shizuku ไม่ได้: %1$s: %2$s</string>
-    <string name="error_user_service_start">เริ่ม UserService ไม่สำเร็จ: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">ไม่ได้รับสิทธิ์ Shizuku จึงไม่มีสิ่งใดเปลี่ยนแปลง</string>
     <string name="error_sim_changed">ขณะนี้ subId นี้เป็นของ SIM อื่น สแนปช็อตเดิมไม่ได้ถูกเขียนลงในการ์ดใหม่</string>
     <string name="error_sim_identity_unavailable">ยืนยันลายนิ้วมือ SIM ไม่ได้ โปรดรีสตาร์ทหรือใส่ SIM เดิมอีกครั้งก่อนใช้ข้อมูลคืนค่าที่บันทึกไว้</string>
     <string name="error_sim_identity_unbound">ยืนยันซิมเดิมของบันทึกนี้ไม่ได้ โปรดกู้คืนซิมเดิมด้วยวิธีอื่นก่อนลบบันทึก</string>
     <string name="error_real_sim_identity_unavailable">บันทึก MCC/MNC จริงของ SIM ไม่ได้ จึงไม่ได้ใช้ชั้นเครือข่าย รอให้ SIM โหลดเสร็จหรือรีสตาร์ท</string>
+    <string name="error_network_snapshot_missing">ไม่ได้บันทึก MCC/MNC เดิมของซิมนี้ไว้ จึงไม่ได้กู้คืนค่าใด ๆ โปรดตรวจสอบซิมในการตั้งค่าและรีสตาร์ทโทรศัพท์หากจำเป็น</string>
 
     <string name="notification_unknown_region">ภูมิภาคที่ไม่ทราบ</string>
     <string name="notification_title">กำลังจำลองเป็น %1$s</string>
@@ -175,7 +177,6 @@
     <string name="unverified_sim">ยืนยันซิมนี้ก่อนใช้ข้อมูลประจำซิมที่บันทึกไว้</string>
     <string name="notification_check_sim">ตรวจสอบค่าที่บันทึกไว้สำหรับ %1$s</string>
     <string name="operation_in_progress">กำลังดำเนินการอื่นอยู่ โปรดลองอีกครั้งเมื่อเสร็จสิ้น</string>
-    <string name="wrong_card_session">ค่าที่บันทึกไว้เป็นของซิมอื่น</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">คืนค่าประเทศของแอปบน %1$s หรือไม่</string>
     <string name="forget_legacy">ลบบันทึกการกู้คืนเดิม</string>

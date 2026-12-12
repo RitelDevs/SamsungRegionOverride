@@ -107,7 +107,11 @@
     <string name="wipe_data_summary">Erases app data. You will be signed out and local data will be removed.</string>
 
     <string name="dialog_restore_without_markers_title">Nothing recorded for this SIM</string>
-    <string name="dialog_restore_without_markers_body">Restoring anyway uses the layer switches as they stand. Clearing app country removes every transient CarrierConfig test value on this subId. With no snapshot, reboot is the more reliable reset. Reboot does not re-enable a disabled SIM; enable it in Settings.</string>
+    <string name="dialog_restore_without_markers_body">Only App country will be cleared. This removes all transient CarrierConfig test values on this SIM, including those set by other tools. It does not restore the SIM operator.</string>
+    <string name="error_recovery_changed">The recovery record for this SIM has changed. Review its current state and try again.</string>
+    <string name="forget_missing_network">Forget incomplete operator record</string>
+    <string name="forget_missing_network_body">First verify independently that the real operator is back on %1$s. This only forgets the old pending entry with no original MCC/MNC. It does not change the SIM or remove other layers’ records.</string>
+    <string name="result_network_record_forgotten">Incomplete operator record forgotten. The SIM was not changed.</string>
     <string name="dialog_restore_anyway">Restore anyway</string>
     <string name="dialog_clear_all_title">Clear every CarrierConfig test override?</string>
     <string name="dialog_clear_all_body">Removes transient and persistent CarrierConfig test values on sub %1$d, including values written by other tools. It does not restore the Network layer and cannot rebuild another tool\'s values.</string>
@@ -122,9 +126,8 @@
     <string name="result_disguise_ims_unregistered">Disguise active - IMS is not registered</string>
     <string name="result_disguise_active">Temporary disguise active</string>
     <string name="result_restore_unconfirmed">Overrides cleared - IMS unconfirmed; check SIM in Settings</string>
-    <string name="result_restored">Disguise ended and overrides restored</string>
     <string name="result_apps_refreshed">Target apps refreshed</string>
-    <string name="result_all_carrier_config_cleared">All CarrierConfig test overrides cleared</string>
+    <string name="result_all_carrier_config_cleared">Request to clear all CarrierConfig test overrides submitted</string>
     <string name="error_no_sim_selected">No usable SIM is selected.</string>
     <string name="error_enable_layer">Enable at least one layer.</string>
     <string name="error_network_needs_ready">The Network layer needs a READY SIM; %1$s is %2$s.</string>
@@ -142,17 +145,16 @@
     <string name="error_read_sim_state">Could not read SIM state: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Could not start the CarrierConfig instrumentation host.</string>
     <string name="error_shizuku_disconnected">Shizuku disconnected. Restart it and try again.</string>
-    <string name="error_invalid_user_service">Shizuku UserService returned an invalid binder.</string>
     <string name="error_user_service_disconnected">The Carrier Override UserService disconnected.</string>
     <string name="error_shizuku_api">Shizuku API 11 or newer is required.</string>
     <string name="error_shizuku_denied">Shizuku permission was denied. Re-allow this app in Shizuku\'s authorised apps.</string>
     <string name="error_shizuku_unreachable">Could not reach Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">UserService failed to start: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Shizuku permission was not granted. Nothing was changed.</string>
     <string name="error_sim_changed">This subId now belongs to a different SIM. Its old snapshot was not written to the new card.</string>
     <string name="error_sim_identity_unavailable">The SIM fingerprint could not be verified. Reboot or reinsert the original SIM before using saved restore data.</string>
     <string name="error_sim_identity_unbound">The original SIM for this record could not be verified. Recover it independently before forgetting this record.</string>
     <string name="error_real_sim_identity_unavailable">The SIM\'s real MCC/MNC could not be saved, so the Network layer was not applied. Wait for the SIM to finish loading or reboot.</string>
+    <string name="error_network_snapshot_missing">No original MCC/MNC was saved for this SIM. Nothing was restored. Check the SIM in Settings and restart the phone if needed.</string>
 
     <string name="notification_unknown_region">an unknown region</string>
     <string name="notification_title">Pretending to be %1$s</string>
@@ -176,7 +178,6 @@
     <string name="unverified_sim">Verify this SIM before using its saved identity.</string>
     <string name="notification_check_sim">Check saved overrides for %1$s</string>
     <string name="operation_in_progress">Another operation is running. Try again when it finishes.</string>
-    <string name="wrong_card_session">The saved override belongs to another SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Restore App country on %1$s?</string>
     <string name="forget_legacy">Forget old recovery record</string>

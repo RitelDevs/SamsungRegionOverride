@@ -111,7 +111,11 @@
     <string name="wipe_data_summary">يمسح بيانات التطبيق. سيتم تسجيل خروجك وإزالة البيانات المحلية.</string>
 
     <string name="dialog_restore_without_markers_title">لا يوجد سجل لهذه الشريحة</string>
-    <string name="dialog_restore_without_markers_body">تستخدم الاستعادة رغم ذلك مفاتيح الطبقات كما هي الآن. يؤدي مسح بلد التطبيق إلى إزالة جميع قيم اختبار CarrierConfig المؤقتة على subId هذا. عند غياب لقطة محفوظة، تكون إعادة التشغيل أكثر موثوقية لإعادة الضبط. إعادة التشغيل لا تفعّل شريحة SIM المعطّلة؛ فعّلها في الإعدادات.</string>
+    <string name="dialog_restore_without_markers_body">سيتم مسح «بلد التطبيق» فقط. سيؤدي ذلك إلى حذف جميع قيم اختبار CarrierConfig المؤقتة لشريحة SIM هذه، بما فيها القيم التي ضبطتها أدوات أخرى. لن تتم استعادة مشغّل SIM.</string>
+    <string name="error_recovery_changed">تغيّر سجل استعادة شريحة SIM هذه. راجع حالتها الحالية ثم حاول مرة أخرى.</string>
+    <string name="forget_missing_network">نسيان سجل المشغّل غير المكتمل</string>
+    <string name="forget_missing_network_body">تأكّد أولًا بنفسك من استعادة المشغّل الحقيقي على %1$s. سيُحذف فقط سجل الاستعادة القديم المعلّق الذي يفتقر إلى رمز MCC/MNC الأصلي. لن تتغيّر شريحة SIM ولن تُحذف سجلات الطبقات الأخرى.</string>
+    <string name="result_network_record_forgotten">تم نسيان سجل المشغّل غير المكتمل. لم تتغيّر شريحة SIM.</string>
     <string name="dialog_restore_anyway">استعادة على أي حال</string>
     <string name="dialog_clear_all_title">مسح جميع تجاوزات اختبار CarrierConfig؟</string>
     <string name="dialog_clear_all_body">يزيل قيم اختبار CarrierConfig المؤقتة والدائمة على sub %1$d، بما فيها القيم التي كتبتها أدوات أخرى. لا يستعيد طبقة الشبكة ولا يمكنه إعادة إنشاء قيم أداة أخرى.</string>
@@ -126,9 +130,8 @@
     <string name="result_disguise_ims_unregistered">التمويه نشط - IMS غير مسجل</string>
     <string name="result_disguise_active">التمويه المؤقت نشط</string>
     <string name="result_restore_unconfirmed">مُسحت التجاوزات - IMS غير مؤكد؛ تحقق من SIM في الإعدادات</string>
-    <string name="result_restored">انتهى التمويه واستُعيدت التجاوزات</string>
     <string name="result_apps_refreshed">تم تحديث التطبيقات المستهدفة</string>
-    <string name="result_all_carrier_config_cleared">تم مسح جميع تجاوزات اختبار CarrierConfig</string>
+    <string name="result_all_carrier_config_cleared">تم إرسال طلب مسح جميع تجاوزات اختبار CarrierConfig</string>
     <string name="error_no_sim_selected">لم يتم تحديد شريحة SIM قابلة للاستخدام.</string>
     <string name="error_enable_layer">فعّل طبقة واحدة على الأقل.</string>
     <string name="error_network_needs_ready">تتطلب طبقة الشبكة شريحة SIM بحالة READY؛ حالة %1$s هي %2$s.</string>
@@ -146,17 +149,16 @@
     <string name="error_read_sim_state">تعذرت قراءة حالة SIM: %1$s: %2$s</string>
     <string name="error_instrumentation_host">تعذر بدء مضيف أدوات قياس CarrierConfig.</string>
     <string name="error_shizuku_disconnected">انقطع اتصال Shizuku. أعد تشغيله وحاول مجددًا.</string>
-    <string name="error_invalid_user_service">أعادت Shizuku UserService موصّل Binder غير صالح.</string>
     <string name="error_user_service_disconnected">انقطع اتصال Carrier Override UserService.</string>
     <string name="error_shizuku_api">يلزم Shizuku API 11 أو أحدث.</string>
     <string name="error_shizuku_denied">رُفض إذن Shizuku. اسمح لهذا التطبيق مجددًا ضمن تطبيقات Shizuku المصرح بها.</string>
     <string name="error_shizuku_unreachable">تعذر الوصول إلى Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">تعذر بدء UserService: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">لم يُمنح إذن Shizuku. لم يتغير شيء.</string>
     <string name="error_sim_changed">ينتمي subId هذا الآن إلى شريحة SIM مختلفة. لم تُكتب اللقطة القديمة على الشريحة الجديدة.</string>
     <string name="error_sim_identity_unavailable">تعذر التحقق من بصمة SIM. أعد التشغيل أو أعد إدخال الشريحة الأصلية قبل استخدام بيانات الاستعادة المحفوظة.</string>
     <string name="error_sim_identity_unbound">تعذّر التحقق من الشريحة الأصلية لهذا السجل. استعدها بشكل مستقل قبل حذف السجل.</string>
     <string name="error_real_sim_identity_unavailable">تعذر حفظ MCC/MNC الحقيقي للشريحة، لذلك لم تُطبق طبقة الشبكة. انتظر حتى يكتمل تحميل SIM أو أعد التشغيل.</string>
+    <string name="error_network_snapshot_missing">لم يتم حفظ رمز MCC/MNC الأصلي لشريحة SIM هذه. لم تتم استعادة أي شيء. تحقّق من الشريحة في الإعدادات وأعد تشغيل الهاتف إذا لزم الأمر.</string>
 
     <string name="notification_unknown_region">منطقة غير معروفة</string>
     <string name="notification_title">جارٍ التظاهر بأنك في %1$s</string>
@@ -180,7 +182,6 @@
     <string name="unverified_sim">تحقّق من هذه الشريحة قبل استخدام هويتها المحفوظة.</string>
     <string name="notification_check_sim">مراجعة الإعدادات المحفوظة للشريحة %1$s</string>
     <string name="operation_in_progress">تجري عملية أخرى الآن. حاول مجددًا بعد انتهائها.</string>
-    <string name="wrong_card_session">الإعداد المحفوظ يخص شريحة SIM أخرى.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">هل تريد استعادة بلد التطبيق على %1$s؟</string>
     <string name="forget_legacy">نسيان سجل الاستعادة القديم</string>

@@ -107,7 +107,11 @@
     <string name="wipe_data_summary">Löscht die App-Daten. Sie werden abgemeldet und lokale Daten werden entfernt.</string>
 
     <string name="dialog_restore_without_markers_title">Für diese SIM ist nichts erfasst</string>
-    <string name="dialog_restore_without_markers_body">Bei einer Wiederherstellung werden die Ebenenschalter in ihrer aktuellen Stellung verwendet. Durch Löschen des App-Lands werden alle vorübergehenden CarrierConfig-Testwerte dieser subId entfernt. Ohne Momentaufnahme ist ein Neustart die zuverlässigere Rücksetzung. Ein Neustart aktiviert keine deaktivierte SIM; aktivieren Sie sie in den Einstellungen.</string>
+    <string name="dialog_restore_without_markers_body">Nur das App-Land wird gelöscht. Dabei werden alle vorübergehenden CarrierConfig-Testwerte dieser SIM entfernt, auch die von anderen Tools gesetzten Werte. Der SIM-Anbieter wird nicht wiederhergestellt.</string>
+    <string name="error_recovery_changed">Der Wiederherstellungseintrag für diese SIM hat sich geändert. Prüfen Sie den aktuellen Status und versuchen Sie es erneut.</string>
+    <string name="forget_missing_network">Unvollständigen Anbietereintrag verwerfen</string>
+    <string name="forget_missing_network_body">Prüfen Sie zuerst selbst, ob für %1$s wieder der tatsächliche Anbieter angezeigt wird. Nur der alte, noch offene Eintrag ohne ursprünglichen MCC/MNC wird gelöscht. Die SIM und die Einträge anderer Ebenen bleiben unverändert.</string>
+    <string name="result_network_record_forgotten">Unvollständiger Anbietereintrag verworfen. Die SIM wurde nicht geändert.</string>
     <string name="dialog_restore_anyway">Trotzdem wiederherstellen</string>
     <string name="dialog_clear_all_title">Alle CarrierConfig-Testüberschreibungen löschen?</string>
     <string name="dialog_clear_all_body">Entfernt vorübergehende und dauerhafte CarrierConfig-Testwerte auf sub %1$d, einschließlich Werten anderer Tools. Die Netzwerkebene wird nicht wiederhergestellt, und Werte anderer Tools können nicht rekonstruiert werden.</string>
@@ -122,9 +126,8 @@
     <string name="result_disguise_ims_unregistered">Tarnung aktiv – IMS ist nicht registriert</string>
     <string name="result_disguise_active">Vorübergehende Tarnung aktiv</string>
     <string name="result_restore_unconfirmed">Überschreibungen gelöscht - IMS unbestätigt; SIM in Einstellungen prüfen</string>
-    <string name="result_restored">Tarnung beendet und Überschreibungen wiederhergestellt</string>
     <string name="result_apps_refreshed">Ziel-Apps aktualisiert</string>
-    <string name="result_all_carrier_config_cleared">Alle CarrierConfig-Testüberschreibungen gelöscht</string>
+    <string name="result_all_carrier_config_cleared">Löschen aller CarrierConfig-Testüberschreibungen angefordert</string>
     <string name="error_no_sim_selected">Keine nutzbare SIM ausgewählt.</string>
     <string name="error_enable_layer">Aktivieren Sie mindestens eine Ebene.</string>
     <string name="error_network_needs_ready">Die Netzwerkebene benötigt eine BEREITE SIM; %1$s ist %2$s.</string>
@@ -142,17 +145,16 @@
     <string name="error_read_sim_state">SIM-Status konnte nicht gelesen werden: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Der CarrierConfig-Instrumentierungshost konnte nicht gestartet werden.</string>
     <string name="error_shizuku_disconnected">Shizuku wurde getrennt. Starten Sie es neu und versuchen Sie es erneut.</string>
-    <string name="error_invalid_user_service">Shizuku UserService hat einen ungültigen Binder zurückgegeben.</string>
     <string name="error_user_service_disconnected">Carrier Override UserService wurde getrennt.</string>
     <string name="error_shizuku_api">Shizuku API 11 oder neuer ist erforderlich.</string>
     <string name="error_shizuku_denied">Die Shizuku-Berechtigung wurde verweigert. Erlauben Sie diese App erneut in Shizukus autorisierten Apps.</string>
     <string name="error_shizuku_unreachable">Shizuku ist nicht erreichbar: %1$s: %2$s</string>
-    <string name="error_user_service_start">UserService konnte nicht gestartet werden: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Die Shizuku-Berechtigung wurde nicht gewährt. Es wurde nichts geändert.</string>
     <string name="error_sim_changed">Diese subId gehört nun zu einer anderen SIM. Die alte Momentaufnahme wurde nicht auf die neue Karte geschrieben.</string>
     <string name="error_sim_identity_unavailable">Der SIM-Fingerabdruck konnte nicht geprüft werden. Starten Sie neu oder legen Sie die ursprüngliche SIM erneut ein, bevor Sie gespeicherte Wiederherstellungsdaten verwenden.</string>
     <string name="error_sim_identity_unbound">Die ursprüngliche SIM für diesen Datensatz konnte nicht geprüft werden. Stelle sie unabhängig wieder her, bevor du den Datensatz verwirfst.</string>
     <string name="error_real_sim_identity_unavailable">Die echte MCC/MNC der SIM konnte nicht gespeichert werden, daher wurde die Netzwerkebene nicht angewendet. Warten Sie, bis die SIM vollständig geladen ist, oder starten Sie neu.</string>
+    <string name="error_network_snapshot_missing">Für diese SIM wurde kein ursprünglicher MCC/MNC gespeichert. Es wurde nichts wiederhergestellt. Prüfen Sie die SIM in den Einstellungen und starten Sie das Telefon bei Bedarf neu.</string>
 
     <string name="notification_unknown_region">einer unbekannten Region</string>
     <string name="notification_title">Ausgegeben als %1$s</string>
@@ -176,7 +178,6 @@
     <string name="unverified_sim">Prüfe diese SIM, bevor du ihre gespeicherten Identitätsdaten verwendest.</string>
     <string name="notification_check_sim">Gespeicherte Überschreibungen für %1$s prüfen</string>
     <string name="operation_in_progress">Ein anderer Vorgang läuft. Versuche es nach dessen Abschluss erneut.</string>
-    <string name="wrong_card_session">Die gespeicherte Überschreibung gehört zu einer anderen SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">App-Land für %1$s wiederherstellen?</string>
     <string name="forget_legacy">Alten Wiederherstellungsdatensatz verwerfen</string>

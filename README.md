@@ -10,10 +10,14 @@ On the tested Galaxy, mobile data remained available throughout apply and restor
 can still affect calling or messaging if IMS reconnects later, so short sessions followed by a prompt
 restore are recommended.
 
-[Download the latest signed APK](https://github.com/Ritel-T/SamsungRegionOverride/releases/latest)
+[Latest stable APK](https://github.com/RitelDevs/SamsungRegionOverride/releases/latest) | [4.1.0 downloads and release notes](https://github.com/RitelDevs/SamsungRegionOverride/releases/tag/v4.1.0)
 
 This guide follows the current source tree. For the behavior of an installed APK, match its version
 to its release notes. [Changelog](CHANGELOG.md)
+
+> **Upgrading from 4.0.x:** restore all active or pending sessions in the old app first. Install the
+> update without uninstalling or clearing data. If the old app could not record a verified SIM
+> fingerprint, 4.1.0 cannot automatically restore that session.
 
 > **Upgrading from 3.x:** version 4 uses the new Android package id `com.ritelt.regionoverride`, so it
 > installs beside version 3 instead of replacing it. End every version 3 disguise before uninstalling
@@ -78,7 +82,7 @@ away without crowding the main workflow.
 
 ## Quick start
 
-1. Install the APK from [Releases](https://github.com/Ritel-T/SamsungRegionOverride/releases/latest).
+1. Install the APK from [Releases](https://github.com/RitelDevs/SamsungRegionOverride/releases/latest).
 2. Start Shizuku and grant Samsung Region Override access.
 3. Select the SIM carrying mobile data, then choose a country/carrier preset.
 4. Enable only the layer or layers your target app needs.
@@ -93,7 +97,11 @@ layer is live, tap the Restore button to clear it.
 **Before using App country**, check whether another tool manages CarrierConfig on this SIM. An ordinary
 Country restore clears every transient CarrierConfig test override on that subscription, including other
 tools’ values. Android exposes the merged effective configuration, so the app cannot reconstruct those
-other overrides. The advanced **Clear all** action also clears persistent test overrides.
+other overrides. The advanced **Clear all** action also requests removal of persistent test overrides.
+The app can verify that the transient receipt disappeared, not that persistent storage was erased.
+
+You can cancel while waiting for Shizuku, permission, the service or the Country host. Once execution
+starts, wait for the result and keep the installation and its data intact.
 
 ## Which layer should I use?
 
@@ -111,7 +119,8 @@ CSC, GPS, app version, server-side experiments and cached data can also take par
 
 With notifications enabled, each affected SIM has its own reminder and Restore action. Tap the reminder
 to open that SIM. A confirmed disguise shows the real and disguised identities. An interrupted write
-shows a recovery reminder. On Android 16 and later, the system can promote the notification to a flag
+shows a recovery reminder. A previous notification or confirmation cannot approve a different card or a
+newer recovery record. Check the selected SIM again if its state changed. On Android 16 and later, the system can promote the notification to a flag
 chip when Live Updates are enabled for the app.
 
 <p align="center">
@@ -169,16 +178,23 @@ The reproduced failure on the reference phone was:
 4. restoring the real identity before a controlled UICC cycle recovered IMS in that historical test.
 
 The app therefore applies App country before SIM operator and restores SIM operator before App country.
-When the session changed the subscription display name, Restore checks that its saved name and source
-are back. It samples IMS registration and voice capability for 15 seconds. A missed reading resets the
-count of consecutive healthy samples. Three healthy final samples confirm the observation. An interrupted
-observation leaves recovery unconfirmed. To verify calls,
+It samples IMS registration and voice capability on the same SIM for 15 seconds. A missed reading resets
+the count of consecutive healthy samples. Three healthy final samples confirm the observation. A SIM swap
+or interrupted observation leaves recovery unconfirmed. If the session changed the SIM label, Restore
+checks its saved name and source again after observation. A label-only retry does not rewrite either
+restored layer. To verify calls,
 test an incoming and outgoing call with two-way audio. Check mobile service in Android Settings; if needed, re-enable
 the SIM there after restoring the real identity. Version 4.0.0 could leave UICC disabled persistently:
 reboot alone does not re-enable it. The current recovery flow does not fix every IMS registration issue.
 
-The IMS reports in [issue #3](https://github.com/Ritel-T/SamsungRegionOverride/issues/3) and
-[issue #4](https://github.com/Ritel-T/SamsungRegionOverride/issues/4) concern this framework-wide SIM
+**Without a saved original MCC/MNC**, a SIM operator restore stops before either layer is changed. To
+clear only unrecorded transient Country settings, switch off SIM operator, leave App country on and
+review the confirmation. If an older version left a pending operator entry with no original and no
+confirmed apply, **Forget incomplete operator record** is available after you independently verify the
+real operator is back. It does not change the SIM or discard Country or display-name recovery records.
+
+The IMS reports in [issue #3](https://github.com/RitelDevs/SamsungRegionOverride/issues/3) and
+[issue #4](https://github.com/RitelDevs/SamsungRegionOverride/issues/4) concern this framework-wide SIM
 operator limitation. If App country alone meets the target app's needs, leaving SIM operator off can
 reduce exposure to it, but does not guarantee uninterrupted service. The post-apply IMS sample describes
 the current moment; later reconnects can still behave differently.
@@ -198,9 +214,9 @@ The implementation is designed to leave a reliable restore path for every change
   under the app package identity. Android 17 uses this same delegation path.
 - **Ordering:** when both layers are selected, Country completes its reload before Network is written.
   Restore reverses that order so the real operator is back before any country reload can reconnect IMS.
-- **Recovery state:** before a session’s first write the app captures the originals needed for that
-  session. A legacy Country record with no saved ISO skips the original-country cache warmup. A
-  synchronous journal records which writes may need undoing. Each layer reports whether it
+- **Recovery state:** before the first write, a single synchronous commit saves both the originals and
+  the pending layers. A preflight token alone is not a recovery snapshot. A legacy Country record with
+  no saved ISO skips the original-country cache warmup. Each layer reports whether it
   succeeded, was skipped, or may have taken effect. Restore keeps the last category available for retry.
 - **SIM safety:** new disguises require a readable one-way card fingerprint to bind recovery snapshots. The
   raw ICCID never leaves the shell service, and a reused subscription id cannot silently restore another
@@ -247,6 +263,9 @@ SHA-256 and the signing-certificate SHA-256.
 
 `connectedDebugAndroidTest` uninstalls the app when it finishes and therefore discards restore snapshots.
 Do not run it on a device with an active or pending disguise.
+
+See the [dual-SIM Country-only validation](docs/recovery-validation-2026-12-11.md) for the before,
+active and restored system readings on Android 17 and the limits of the IMS check.
 
 ## Known limits
 

@@ -35,6 +35,7 @@ enum class DiagnosticFailure {
     MULTIPLE_LAYERS,
     DISPLAY_NAME,
     IMS,
+    SESSION_RELEASE,
     OPERATION,
     CANCELLED,
 }
@@ -47,6 +48,7 @@ internal fun OperationOutcome.diagnosticFailure(): DiagnosticFailure = when {
     isError -> DiagnosticFailure.OPERATION
     receipt?.ims == OperationReport.Ims.UNREGISTERED || receipt?.ims == OperationReport.Ims.UNCONFIRMED ->
         DiagnosticFailure.IMS
+    releaseUnconfirmed -> DiagnosticFailure.SESSION_RELEASE
     else -> DiagnosticFailure.NONE
 }
 

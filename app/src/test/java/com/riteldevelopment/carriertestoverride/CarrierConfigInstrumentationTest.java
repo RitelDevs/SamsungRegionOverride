@@ -45,6 +45,20 @@ public final class CarrierConfigInstrumentationTest {
     }
 
     @Test
+    public void warmedPublicIsoCannotHideAConflictingOverrideAfterClear() {
+        assertFalse(CarrierConfigInstrumentation.matchesReadback(null, null, "cn", "kr", "cn",
+                null, false, null, null));
+        assertFalse(CarrierConfigInstrumentation.matchesReadback(null, null, "cn", "cn", "kr",
+                null, false, null, null));
+        assertTrue(CarrierConfigInstrumentation.matchesReadback(null, null, "cn", "CN", "cn",
+                null, false, null, null));
+        assertTrue(CarrierConfigInstrumentation.matchesReadback(null, null, "cn", null, "cn",
+                null, false, null, null));
+        assertFalse(CarrierConfigInstrumentation.matchesReadback("warm", "warm", "cn", "", "cn",
+                false, false, null, null));
+    }
+
+    @Test
     public void failureIncludesItsStageAndOriginalCause() {
         assertEquals("delegate permissions: java.lang.SecurityException: denied",
                 CarrierConfigInstrumentation.describeFailure("delegate permissions",

@@ -5,8 +5,8 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import androidx.annotation.MainThread
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shizuku 13.1.5 unbinds all connections for a service key. Only the last UI owner may unbind. */
@@ -34,14 +34,14 @@ internal class ServiceBinding<T : Any>(
 ) {
     private data class Connected<T>(val binder: IBinder, val service: T)
 
-    private val lock = Mutex()
     private var active: Attempt? = null
     @Volatile private var connected: Connected<T>? = null
 
     fun connectedService(): T? = connected?.takeIf { it.binder.isBinderAlive }?.service
 
     private inner class Attempt : ServiceConnection {
-        val reply = CompletableDeferred<T>()
+        val reply = CompletableDeferred<Unit>()
+        var waiters = 0
 
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (active !== this) return
@@ -50,7 +50,7 @@ internal class ServiceBinding<T : Any>(
                 discard(this)
             } else {
                 connected = Connected(service, remote)
-                reply.complete(remote)
+                reply.complete(Unit)
             }
         }
 
@@ -59,14 +59,32 @@ internal class ServiceBinding<T : Any>(
         override fun onNullBinding(name: ComponentName?) = discard(this)
     }
 
-    @MainThread suspend fun await(): T = lock.withLock {
-        connectedService()?.let { return@withLock it }
+    @MainThread suspend fun await(): T {
+        currentCoroutineContext().ensureActive()
+        connectedService()?.let { return it }
+        val attempt = active?.takeUnless { it.reply.isCompleted } ?: beginBinding()
+        attempt.waiters++
+        try {
+            if (withTimeoutOrNull(timeoutMillis) { attempt.reply.await() } == null) {
+                if (!attempt.reply.isCompleted) discard(attempt)
+                throw failure()
+            }
+            currentCoroutineContext().ensureActive()
+            if (active !== attempt) throw failure()
+            return connectedService() ?: throw failure()
+        } finally {
+            attempt.waiters--
+            if (attempt.waiters == 0 && active === attempt && connectedService() == null) discard(attempt)
+        }
+    }
+
+    private fun beginBinding(): Attempt {
         release()
         val attempt = Attempt()
         active = attempt
         try {
             if (!bind(attempt)) throw failure()
-            withTimeoutOrNull(timeoutMillis) { attempt.reply.await() } ?: throw failure()
+            return attempt
         } catch (error: Throwable) {
             discard(attempt)
             throw error

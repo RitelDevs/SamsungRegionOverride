@@ -28,7 +28,7 @@ data class RegionPreset(
     val aliases: String = "",
 ) {
     /** Stable across list reordering, unlike an index — the selection survives a filtered list. */
-    val id: String get() = "$mccMnc@$countryIso"
+    val id: String = "$mccMnc@$countryIso"
 
     /** Country names come from ICU/Java locale data instead of maintaining 200 translated entries. */
     fun displayCountry(locale: Locale = Locale.getDefault()): String = runCatching {
@@ -44,16 +44,8 @@ data class RegionPreset(
     /** The country's flag, so a row or chip can be recognised without being read word by word. */
     val flag: String get() = flagEmoji(countryIso)
 
-    private val haystack: String by lazy(LazyThreadSafetyMode.NONE) {
-        "$country $carrier $countryIso $mccMnc $aliases".lowercase(Locale.ROOT)
-    }
-
-    /** Every whitespace-separated term must appear, so "uk ee" narrows instead of widening. */
-    fun matches(query: String, locale: Locale = Locale.getDefault()): Boolean {
-        val terms = query.lowercase(Locale.ROOT).split(' ').filter { it.isNotBlank() }
-        val localized = "${displayCountry(locale)} $haystack".lowercase(Locale.ROOT)
-        return terms.all { localized.contains(it) }
-    }
+    internal fun searchText(localizedCountry: String) =
+        "$localizedCountry $country $carrier $countryIso $mccMnc $aliases".lowercase(Locale.ROOT)
 }
 
 /**
@@ -288,12 +280,32 @@ object RegionPresets {
      */
     val COMMON: List<RegionPreset> = ALL.filter { it.common }
 
-    fun byId(id: String?): RegionPreset? = id?.let { wanted -> ALL.firstOrNull { it.id == wanted } }
+    private val presetsById = ALL.associateBy(RegionPreset::id)
+
+    fun byId(id: String?): RegionPreset? = presetsById[id]
 
     /** Restores the newest usable applied preset; a removed catalog entry cannot strand startup. */
     fun lastUsedOrDefault(recentIds: List<String>): RegionPreset =
         recentIds.firstNotNullOfOrNull(::byId) ?: DEFAULT
 
-    fun search(query: String, locale: Locale = Locale.getDefault()): List<RegionPreset> =
-        if (query.isBlank()) ALL else ALL.filter { it.matches(query, locale) }
+    private val whitespace = Regex("[\\s\\p{Z}]+")
+    @Volatile private var index: SearchIndex? = null
+
+    private class SearchIndex(val locale: Locale) {
+        val text: List<String>
+
+        init {
+            val countries = mutableMapOf<String, String>()
+            text = ALL.map { preset ->
+                preset.searchText(countries.getOrPut(preset.countryIso) { preset.displayCountry(locale) })
+            }
+        }
+    }
+
+    fun search(query: String, locale: Locale = Locale.getDefault()): List<RegionPreset> {
+        if (query.isBlank()) return ALL
+        val terms = query.trim().lowercase(Locale.ROOT).split(whitespace)
+        val localized = index?.takeIf { it.locale == locale } ?: SearchIndex(locale).also { index = it }
+        return ALL.filterIndexed { position, _ -> terms.all { it in localized.text[position] } }
+    }
 }

@@ -20,6 +20,7 @@ enum class ResultTone { IDLE, SUCCESS, PARTIAL, ERROR }
 
 /** A restored identity and an IMS registration do not establish that calls work. */
 internal fun OperationOutcome.resultTone(): ResultTone = when {
+    releaseUnconfirmed && !isError -> ResultTone.PARTIAL
     receipt != null && receipt.succeededCount() < receipt.requestedCount() ->
         if (receipt.succeededCount() == 0) ResultTone.ERROR else ResultTone.PARTIAL
     kind == OperationKind.RESTORE && receipt?.requestedCount() == 0 ->
@@ -44,6 +45,7 @@ internal fun OperationOutcome.resultHeadlineRes(): Int = when {
     kind == OperationKind.RESTORE -> R.string.result_restore_voice_unverified
     kind == OperationKind.APPLY -> R.string.result_disguise_active
     kind == OperationKind.REFRESH_APPS -> R.string.result_apps_refreshed
+    kind == OperationKind.FORGET_INCOMPLETE_NETWORK -> R.string.result_network_record_forgotten
     else -> R.string.result_all_carrier_config_cleared
 }
 
@@ -117,6 +119,11 @@ sealed interface LocalizedText {
     }
 }
 
+internal fun LocalizedText.forSim(slotIndex: Int?): LocalizedText =
+    if (slotIndex == null) this else LocalizedText.resource(
+        R.string.result_for_sim, LocalizedText.resource(R.string.sim_number, slotIndex + 1), this,
+    )
+
 /** A modal request that needs an explicit user decision. */
 sealed interface DialogRequest {
     /** This tool has no record of an override on this SIM, but the user asked to restore anyway. */
@@ -125,6 +132,7 @@ sealed interface DialogRequest {
     data class ApplyCountry(val sim: SimInfo, val target: RegionTarget, val layers: LayerSelection, val presetId: String?) : DialogRequest
     data class RestoreCountry(val sim: SimInfo, val restoreNetwork: Boolean) : DialogRequest
     data class ForgetLegacy(val sim: SimInfo) : DialogRequest
+    data class ForgetIncompleteNetwork(val sim: SimInfo) : DialogRequest
 
     /** Wipes persistent CarrierConfig overrides too, including other tools'. */
     data class ConfirmClearAll(val sim: SimInfo) : DialogRequest
@@ -169,10 +177,8 @@ data class BusyState(val stage: OverrideRepository.Stage) {
             OverrideRepository.Stage.RUNNING -> R.string.busy_running
         }
 
-    /** Only the wait-for-Shizuku stage can last indefinitely, so only it offers a cancel affordance. */
     val cancellable: Boolean
-        get() = stage == OverrideRepository.Stage.SHIZUKU ||
-            stage == OverrideRepository.Stage.PERMISSION
+        get() = stage != OverrideRepository.Stage.RUNNING
 }
 
 /** Static facts about the phone and this build, shown once at the foot of the screen. */
@@ -273,3 +279,10 @@ data class OverrideUiState(
     val canClearAll: Boolean get() = supportsCountry && !isBusy && simScanError == null &&
         selectedSim?.cardFingerprint != null && selectedSim?.needsVerification == false && selectedSim?.simLayerLive == false
 }
+
+internal fun OverrideUiState.withLoadedApps(
+    request: DialogRequest.ChooseTargetApps,
+    available: List<TargetApp>,
+): OverrideUiState = if (dialog === request && request.loading) {
+    copy(dialog = request.copy(available = available, loading = false))
+} else this

@@ -61,7 +61,10 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private val notifier = OverrideNotifier(application)
     private val shizuku = ShizukuController.shared
     private val host = InstrumentationHost(application)
-    private val repository = OverrideRepository(shizuku, host, store, sims, afterTelephonyChange = { scanAndNotify() })
+    private val repository = OverrideRepository(shizuku, host, store, sims, afterTelephonyChange = {
+        val scan = scanAndNotify()
+        activeOperation?.committedScan = scan
+    })
     private val scanMutex = Mutex()
     private val noticeMutex = Mutex()
     private val initialRecentPresetIds = store.recentPresetIds()
@@ -88,8 +91,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private var operationJob: Job? = null
     private var verificationJob: Job? = null
     private var refreshJob: Job? = null
-    /** Null until the user chooses a card or a notification names the restore target. */
-    private var explicitSelectedSubId: Int? = null
+    private var selection = SimSelection()
+    private var scanRevision = 0L
+    private var pickerLoad: Job? = null
     @Volatile
     private var activeOperation: OperationControl? = null
     private var activeDiagnosticContext: DiagnosticContext? = null
@@ -106,7 +110,6 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 refreshSims()
             }
         }
-        refreshTargetApps()
     }
 
     override fun onCleared() {
@@ -143,31 +146,34 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun refreshScan(): Boolean = scanMutex.withLock {
+    private suspend fun refreshScan(): Boolean {
+        val revision = scanRevision
         val status = shizuku.status.value
         if (status is ShizukuStatus.Connected && status.granted && shizuku.connectedService() == null) {
             try { shizuku.bindService() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { /* Public observations remain available. */ }
         }
-        when (val scan = withContext(Dispatchers.IO) { scanAndNotify() }) {
+        return scanMutex.withLock {
+            if (revision != scanRevision) return@withLock false
+            val scan = withContext(Dispatchers.IO) { scanAndNotify() }
+            if (revision != scanRevision) return@withLock false
+            publishScan(scan)
+        }
+    }
+
+    private fun publishScan(scan: SimScan): Boolean {
+        when (scan) {
             is SimScan.Success -> {
                 // The ongoing notice tracks the scan rather than the operations, so it stays right
                 // whatever put the phone in this state: an apply here, a restore from the notification
                 // itself, or a reboot that quietly dropped every override while the app was closed.
                 val promptDue = scan.sims.any { it.flags.any || it.needsVerification } &&
-                    !notifier.canPost() &&
-                    !store.notificationPromptShown()
-                val scannedSubIds = scan.sims.map(SimInfo::subId)
-                val defaultDataSubId = scan.sims.firstOrNull { it.isDefaultData }?.subId ?: -1
+                    !store.notificationPromptShown() && notifier.needsPermissionPrompt()
+                selection = selection.afterScan(scan.sims)
                 _state.update { current ->
                     current.copy(
                         sims = scan.sims,
                         slotCount = scan.slotCount,
-                        selectedSubId = resolveSelectedSubIdAfterScan(
-                            currentSelectedSubId = current.selectedSubId,
-                            scannedSubIds = scannedSubIds,
-                            defaultDataSubId = defaultDataSubId,
-                            selectionIsExplicit = explicitSelectedSubId != null,
-                        ),
+                        selectedSubId = selection.subId,
                         simScanError = null,
                         notificationPromptDue = promptDue,
                     )
@@ -175,11 +181,11 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
             }
 
             is SimScan.Failure -> {
-                _state.update { it.copy(simScanError = scan.message, sims = emptyList()) }
-                return@withLock false
+                _state.update { it.copy(simScanError = scan.message, sims = emptyList(), notificationPromptDue = false) }
+                return false
             }
         }
-        true
+        return true
     }
 
     /** A target app can be installed or removed while this screen is backgrounded. */
@@ -247,9 +253,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private fun refreshSimsUntilSettled() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            repeat(SIM_REFRESH_ATTEMPTS) { attempt ->
+            repeat(SIM_REFRESH_ATTEMPTS - 1) {
+                delay(SIM_REFRESH_INTERVAL_MS)
                 refreshScan()
-                if (attempt < SIM_REFRESH_ATTEMPTS - 1) delay(SIM_REFRESH_INTERVAL_MS)
             }
         }
     }
@@ -257,8 +263,26 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     // ---------------------------------------------------------------- editing
 
     fun selectSim(subId: Int) {
-        explicitSelectedSubId = subId
+        if (actionOccupied()) return
+        val sim = _state.value.sims.singleOrNull { it.subId == subId } ?: return
+        selection = SimSelection(sim)
         _state.update { it.copy(selectedSubId = subId) }
+    }
+
+    private fun selectedForAction(expected: SimInfo?): SimInfo? {
+        if (actionOccupied()) return null
+        val current = _state.value
+        if (expected == null) {
+            fail(R.string.error_no_sim_selected)
+            return null
+        }
+        current.simActionError(expected)?.let {
+            fail(it)
+            return null
+        }
+        val sim = current.selectedSim ?: return null
+        selection = selection.pinForAction(sim)
+        return sim
     }
 
     fun selectPreset(preset: RegionPreset) = _state.update {
@@ -304,9 +328,9 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     // ---------------------------------------------------------------- intents
 
     /** Validates the current selection, then starts the temporary override. */
-    fun requestApply() {
+    fun requestApply(expected: SimInfo?) {
+        val sim = selectedForAction(expected) ?: return
         val current = _state.value
-        val sim = current.selectedSim ?: return fail(R.string.error_no_sim_selected)
 
         val layers = current.layers
         if (layers.none) return fail(R.string.error_enable_layer)
@@ -362,35 +386,40 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun requestRestore() {
+    fun requestRestore(expected: SimInfo?) {
+        val sim = selectedForAction(expected) ?: return
         val current = _state.value
-        val sim = current.selectedSim ?: return fail(R.string.error_no_sim_selected)
         if (!current.canRestore) return
         if (!sim.flags.any) {
+            if (current.layers.simIdentity) return fail(R.string.error_network_snapshot_missing)
             _state.update { it.copy(dialog = DialogRequest.RestoreWithoutMarkers(sim, current.layers)) }
         } else requestMarkedRestore(sim)
     }
 
     private fun requestMarkedRestore(sim: SimInfo) {
-        if (sim.flags.appCountry) {
-            _state.update { it.copy(dialog = DialogRequest.RestoreCountry(sim, sim.flags.simIdentity)) }
-        } else startRestore(sim, sim.flags.simIdentity, false)
+        if (sim.countryLayerLive) {
+            _state.update { it.copy(dialog = DialogRequest.RestoreCountry(sim, sim.simLayerLive)) }
+        } else startRestore(sim, sim.simLayerLive, false)
     }
 
-    fun openNotification(subId: Int, restore: Boolean, expectedCard: String?) {
+    fun openNotification(subId: Int, restore: Boolean, expectedCard: String?, expectedRevision: String?) {
         if (subId < 0) return
         viewModelScope.launch {
             noticeMutex.withLock {
                 if (actionOccupied()) return@withLock showBusyNotice()
                 if (!refreshScan()) return@withLock
                 if (actionOccupied()) return@withLock showBusyNotice()
-                val sim = _state.value.sims.firstOrNull { it.subId == subId } ?: return@withLock fail(R.string.error_sim_removed)
-                if (expectedCard != null && sim.cardFingerprint != null && expectedCard != sim.cardFingerprint) return@withLock fail(R.string.error_sim_changed)
-                selectSim(subId)
+                val observed = _state.value.sims
+                val target = SimSelection(subId, explicit = true, fingerprint = expectedCard).afterScan(observed)
+                if (target.subId < 0) return@withLock fail(R.string.error_sim_changed)
+                val sim = observed.singleOrNull { it.subId == target.subId } ?: return@withLock fail(R.string.error_sim_removed)
+                selection = target
+                _state.update { it.copy(selectedSubId = target.subId) }
                 if (restore) {
                     when {
                         sim.needsVerification || sim.cardFingerprint == null -> fail(R.string.unverified_sim)
                         !sim.flags.any -> Unit
+                        expectedRevision != sim.recoveryRevision -> fail(R.string.error_recovery_changed)
                         expectedCard == sim.cardFingerprint -> requestMarkedRestore(sim)
                         else -> fail(R.string.unverified_sim)
                     }
@@ -405,8 +434,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
-    fun verifySim() {
-        if (actionOccupied()) return
+    fun verifySim(expected: SimInfo?) {
+        val sim = selectedForAction(expected) ?: return
         _state.update { it.copy(verifyingSim = true, busy = BusyState(OverrideRepository.Stage.PERMISSION)) }
         verificationJob = viewModelScope.launch {
             try {
@@ -415,9 +444,12 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 if (!shizuku.requestPermission()) return@launch fail(R.string.error_shizuku_not_granted)
                 _state.update { it.copy(busy = BusyState(OverrideRepository.Stage.BINDING)) }
                 shizuku.bindService()
-                refreshScan()
+                if (!refreshScan()) return@launch
                 val observed = _state.value.selectedSim
-                if (observed?.cardFingerprint == null || observed.needsVerification) fail(R.string.unverified_sim)
+                when {
+                    observed == null || observed.subId != sim.subId || observed.slotIndex != sim.slotIndex -> fail(R.string.error_sim_removed)
+                    observed.cardFingerprint == null || observed.needsVerification -> fail(R.string.unverified_sim)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -428,20 +460,38 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun requestForgetLegacy() {
-        val sim = _state.value.selectedSim ?: return
-        if (!actionOccupied() && sim.legacyRecovery) _state.update { it.copy(dialog = DialogRequest.ForgetLegacy(sim)) }
+    fun requestForgetLegacy(expected: SimInfo?) {
+        val sim = selectedForAction(expected) ?: return
+        val request = when {
+            sim.legacyRecovery -> DialogRequest.ForgetLegacy(sim)
+            sim.incompleteNetworkRecord -> DialogRequest.ForgetIncompleteNetwork(sim)
+            else -> return
+        }
+        _state.update { it.copy(dialog = request) }
     }
 
     fun confirmDialog(request: DialogRequest) {
         if (_state.value.dialog != request) return
         dismissDialog()
         when (request) {
-            is DialogRequest.ApplyCountry -> startApply(request.sim, request.target, request.layers, request.presetId)
-            is DialogRequest.RestoreCountry -> startRestore(request.sim, request.restoreNetwork, true)
+            is DialogRequest.ApplyCountry -> {
+                val sim = selectedForAction(request.sim) ?: return
+                startApply(sim, request.target, request.layers, request.presetId)
+            }
+            is DialogRequest.RestoreCountry -> {
+                val sim = selectedForAction(request.sim) ?: return
+                startRestore(sim, request.restoreNetwork, true)
+            }
             is DialogRequest.ForgetLegacy -> {
-                store.forgetLegacyAfterRecovery(request.sim.subId)
+                val sim = selectedForAction(request.sim) ?: return
+                store.forgetLegacyAfterRecovery(sim.subId)
                 refreshSims()
+            }
+            is DialogRequest.ForgetIncompleteNetwork -> {
+                val sim = selectedForAction(request.sim) ?: return
+                runOperation(DiagnosticContext(OperationKind.FORGET_INCOMPLETE_NETWORK, sim.slotIndex)) {
+                    repository.forgetIncompleteNetwork(sim, ::reportStage)
+                }
             }
             else -> Unit
         }
@@ -459,17 +509,18 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(notificationPromptDue = false) }
     }
 
-    fun requestClearAll() {
+    fun requestClearAll(expected: SimInfo?) {
+        val sim = selectedForAction(expected) ?: return
         if (!_state.value.canClearAll) return
-        val sim = _state.value.selectedSim ?: return fail(R.string.error_no_sim_selected)
         _state.update { it.copy(dialog = DialogRequest.ConfirmClearAll(sim)) }
     }
 
     /** Wiping data signs the user out of the app, so that one variant needs an answer first. */
     fun requestRefreshApps(app: TargetApp) {
-        if (!app.installed) return fail(R.string.error_app_not_installed, app.label)
+        if (actionOccupied()) return
         val current = _state.value
-        if (current.isBusy) return
+        if (app !in current.targetApps) return
+        if (!app.installed) return fail(R.string.error_app_not_installed, app.label)
         if (current.wipeMode.destructive) {
             _state.update { it.copy(dialog = DialogRequest.ConfirmWipeData(listOf(app), current.relaunchApps)) }
             return
@@ -485,28 +536,23 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
      * immediately and says it is still reading.
      */
     fun requestChooseTargetApps() {
-        if (_state.value.isBusy) return
-        _state.update {
-            it.copy(
-                dialog = DialogRequest.ChooseTargetApps(
-                    available = emptyList(),
-                    selected = apps.selectedPackages().toSet(),
-                    loading = true,
-                )
-            )
-        }
-        viewModelScope.launch {
+        if (actionOccupied()) return
+        pickerLoad?.cancel()
+        val request = DialogRequest.ChooseTargetApps(
+            available = emptyList(),
+            selected = apps.selectedPackages().toSet(),
+            loading = true,
+        )
+        _state.update { it.copy(dialog = request) }
+        pickerLoad = viewModelScope.launch {
             val available = apps.installedApps()
-            _state.update { current ->
-                // The user may have dismissed it, or opened a different dialog, while this loaded.
-                val dialog = current.dialog as? DialogRequest.ChooseTargetApps ?: return@update current
-                current.copy(dialog = dialog.copy(available = available, loading = false))
-            }
+            _state.update { it.withLoadedApps(request, available) }
         }
     }
 
     fun toggleTargetApp(packageName: String) = _state.update { current ->
         val dialog = current.dialog as? DialogRequest.ChooseTargetApps ?: return@update current
+        if (dialog.loading || dialog.available.none { it.packageName == packageName }) return@update current
         val selected = if (packageName in dialog.selected) {
             dialog.selected - packageName
         } else {
@@ -522,6 +568,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
      * quietly falling back to the defaults would be the tool overruling the user.
      */
     fun confirmTargetApps(dialog: DialogRequest.ChooseTargetApps) {
+        if (dialog.loading || _state.value.dialog != dialog) return
         dismissDialog()
         val ordered = dialog.available.map { it.packageName }.filter { it in dialog.selected }
         // available unions the current selection in, so this should always be empty. Appending rather
@@ -533,12 +580,17 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
 
     /** Forgets the custom list so the built-in defaults apply again. */
     fun resetTargetApps() {
+        if (_state.value.dialog !is DialogRequest.ChooseTargetApps) return
         dismissDialog()
         apps.resetToDefaults()
         refreshTargetApps()
     }
 
-    fun dismissDialog() = _state.update { it.copy(dialog = null) }
+    fun dismissDialog() {
+        pickerLoad?.cancel()
+        pickerLoad = null
+        _state.update { it.copy(dialog = null) }
+    }
 
     /**
      * Only reports a cancellation that actually happened.
@@ -572,7 +624,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                     busy = null,
                     resultRevision = it.resultRevision + 1,
                     result = ResultState(
-                        LocalizedText.resource(R.string.result_cancelled),
+                        LocalizedText.resource(R.string.result_cancelled).forSim(context?.slotIndex),
                         tone = ResultTone.IDLE,
                         diagnostic = diagnostic,
                     ),
@@ -589,16 +641,20 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         val request = _state.value.dialog as? DialogRequest.RestoreWithoutMarkers ?: return
         if (sim != request.sim) return
         dismissDialog()
+        val current = selectedForAction(sim) ?: return
         val layers = request.layers
-        startRestore(sim, restoreSim = layers.simIdentity, clearCountry = layers.appCountry)
+        startRestore(current, restoreSim = layers.simIdentity, clearCountry = layers.appCountry)
     }
 
     fun confirmClearAll(sim: SimInfo) {
-        if (_state.value.dialog != DialogRequest.ConfirmClearAll(sim)) return
+        val request = _state.value.dialog as? DialogRequest.ConfirmClearAll ?: return
+        if (request.sim != sim) return
         dismissDialog()
+        val current = selectedForAction(sim) ?: return
+        if (!_state.value.canClearAll) return
         runOperation(
-            DiagnosticContext(operation = OperationKind.CLEAR_ALL, slotIndex = sim.slotIndex)
-        ) { repository.clearAllCarrierConfig(sim, ::reportStage) }
+            DiagnosticContext(operation = OperationKind.CLEAR_ALL, slotIndex = current.slotIndex)
+        ) { repository.clearAllCarrierConfig(current, ::reportStage) }
     }
 
     fun confirmWipeData(apps: List<TargetApp>) {
@@ -664,6 +720,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         // through onto the same subId.
         var self: Job? = null
         val control = OperationControl()
+        if (context.slotIndex != null) refreshJob?.cancel()
         activeOperation = control
         activeDiagnosticContext = context
         lastStage = null
@@ -684,7 +741,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                             busy = null,
                             resultRevision = it.resultRevision + 1,
                             result = ResultState(
-                                expected.localizedText(),
+                                expected.localizedText().forSim(context.slotIndex),
                                 tone = ResultTone.ERROR,
                                 diagnostic = diagnosticFor(
                                     context = context,
@@ -703,7 +760,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                             busy = null,
                             resultRevision = it.resultRevision + 1,
                             result = ResultState(
-                                headline = LocalizedText.resource(R.string.result_operation_failed),
+                                headline = LocalizedText.resource(R.string.result_operation_failed).forSim(context.slotIndex),
                                 detail = "${throwable.javaClass.name}: ${throwable.message.orEmpty()}",
                                 tone = ResultTone.ERROR,
                                 diagnostic = diagnosticFor(
@@ -718,13 +775,15 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 }
             } finally {
                 if (operationJob === self && activeOperation === control) {
+                    val needsRescan = context.slotIndex != null && lastStage == OverrideRepository.Stage.RUNNING
                     operationJob = null
                     activeOperation = null
                     activeDiagnosticContext = null
                     lastStage = null
                     operationStartedAt = 0L
+                    if (control.committedScan != null) refreshSimsUntilSettled()
+                    else if (needsRescan) refreshSims()
                 }
-                refreshSimsUntilSettled()
             }
         }
         self = job
@@ -736,7 +795,15 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     /** Publishes at most one terminal result for this operation, winning against cancellation atomically. */
     private inline fun publishResult(control: OperationControl, publish: () -> Unit) {
         if (activeOperation !== control || control.cancellationRequested.get()) return
-        if (control.resultPublished.compareAndSet(false, true)) publish()
+        if (!control.resultPublished.compareAndSet(false, true)) return
+        try {
+            control.committedScan?.let { scan ->
+                scanRevision++
+                publishScan(scan)
+            }
+        } finally {
+            publish()
+        }
     }
 
     private fun reportStage(stage: OverrideRepository.Stage) {
@@ -765,8 +832,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         val tone = resultTone()
         val headlineRes = resultHeadlineRes()
         return ResultState(
-            headline = if (context.slotIndex == null) LocalizedText.resource(headlineRes) else
-                LocalizedText.resource(R.string.result_for_sim, LocalizedText.resource(R.string.sim_number, context.slotIndex + 1), LocalizedText.resource(headlineRes)),
+            headline = LocalizedText.resource(headlineRes).forSim(context.slotIndex),
             detail = message,
             probe = probe,
             tone = tone,
@@ -777,7 +843,7 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
                 ims = diagnosticIms(),
                 runtime = DiagnosticReport.runtime(
                     probe = probe,
-                    requested = kind != OperationKind.REFRESH_APPS,
+                    requested = kind != OperationKind.REFRESH_APPS && kind != OperationKind.FORGET_INCOMPLETE_NETWORK,
                 ),
             ),
         )
@@ -814,6 +880,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
     private class OperationControl {
         @Volatile
         var job: Job? = null
+        @Volatile
+        var committedScan: SimScan? = null
         val cancellationRequested = AtomicBoolean(false)
         val resultPublished = AtomicBoolean(false)
     }
@@ -828,9 +896,8 @@ class OverrideViewModel(application: Application) : AndroidViewModel(application
         const val MAX_NAME = 80
         const val SIM_REFRESH_ATTEMPTS = 7
         const val SIM_REFRESH_INTERVAL_MS = 800L
-        const val GITHUB_PROJECT_URL = "https://github.com/Ritel-T/SamsungRegionOverride"
-        const val GITHUB_ISSUE_URL =
-            "https://github.com/Ritel-T/SamsungRegionOverride/issues/new?template=bug-report.yml"
+        const val GITHUB_PROJECT_URL = "https://github.com/RitelDevs/SamsungRegionOverride"
+        const val GITHUB_ISSUE_URL = "$GITHUB_PROJECT_URL/issues/new?template=bug-report.yml"
     }
 }
 

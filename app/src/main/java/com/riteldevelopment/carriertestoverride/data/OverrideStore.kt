@@ -34,7 +34,10 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
         val displayName: String?,
         /** The name source that went with [displayName], or [DISPLAY_NAME_SOURCE_NONE] if unknown. */
         val displayNameSource: Int,
-    )
+    ) {
+        val hasNetwork: Boolean get() = mccMnc?.matches(MCC_MNC) == true
+        val hasCountry: Boolean get() = countryIso?.matches(ISO) == true
+    }
 
     /** Which layers this tool believes are currently applied to a subscription. */
     data class Flags(
@@ -48,12 +51,18 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
         val uncertain: Boolean get() = simPending || appCountryPending || (displayNamePending && !appCountry)
     }
 
-    data class CardView(val flags: Flags, val snapshot: Snapshot, val verified: Boolean, val needsVerification: Boolean)
+    data class CardView(
+        val flags: Flags,
+        val snapshot: Snapshot,
+        val needsVerification: Boolean,
+        val revision: String? = null,
+        val incompleteNetworkRecord: Boolean = false,
+    )
 
     private fun suffix(subId: Int) = boundFingerprint(subId)?.let(::cardKey) ?: subId.toString()
     private fun cardKey(fingerprint: String) = "card_$fingerprint"
     fun boundFingerprint(subId: Int): String? = prefs.getString("$BINDING$subId", null)
-    fun snapshot(subId: Int): Snapshot = snapshot(suffix(subId))
+    fun snapshot(subId: Int): Snapshot = suffix(subId).let { if (flags(it).any) snapshot(it) else EMPTY_SNAPSHOT }
     fun flags(subId: Int): Flags = flags(suffix(subId))
 
     private fun snapshot(key: String) = Snapshot(
@@ -78,19 +87,33 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
     }
 
     /** Read-only UI lookup. Never attach an unverified record to the card currently in a slot. */
-    fun viewCard(subId: Int, fingerprint: String?): CardView {
-        if (hasLegacyUnboundState(subId) || fingerprint.isNullOrBlank()) {
-            return CardView(Flags(false, false), EMPTY_SNAPSHOT, false,
-                hasLegacyUnboundState(subId) || flags(subId).any || sessionToken(subId) != null)
+    fun viewCard(subId: Int, fingerprint: String?): CardView = synchronized(journalLock) {
+        val unbound = hasLegacyUnboundState(subId)
+        if (unbound || fingerprint.isNullOrBlank()) {
+            return CardView(Flags(false, false), EMPTY_SNAPSHOT, unbound || flags(subId).any)
         }
         val key = cardKey(fingerprint)
-        if (flags(key).any || prefs.contains("session_token_$key")) {
-            return CardView(flags(key), snapshot(key), true, false)
-        }
+        val current = flags(key)
+        val revision = prefs.getString("$REVISION$key", null)
+        if (current.any) return CardView(current, snapshot(key), false, revision, canForgetNetwork(key))
         // A signed upgrade can first see the original SIM at a different subId.
         val legacy = legacyBindings().firstOrNull { (id, fp) -> fp == fingerprint && flags(id.toString()).any }
-        if (legacy != null) return CardView(flags(legacy.first.toString()), snapshot(legacy.first.toString()), true, false)
-        return CardView(Flags(false, false), EMPTY_SNAPSHOT, true, false)
+        if (legacy != null) return CardView(flags(legacy.first.toString()), snapshot(legacy.first.toString()), false)
+        CardView(current, EMPTY_SNAPSHOT, false, revision)
+    }
+
+    private fun canForgetNetwork(key: String): Boolean =
+        !prefs.contains("$REVISION$key") && prefs.getBoolean("sim_layer_pending_$key", false) &&
+            !prefs.getBoolean("sim_layer_applied_$key", false) && !prefs.getBoolean("overridden_$key", false) &&
+            !snapshot(key).hasNetwork
+
+    fun forgetIncompleteNetwork(subId: Int) = editJournal("incomplete operator acknowledgement") {
+        val key = suffix(subId)
+        check(boundFingerprint(subId) != null && sessionToken(subId) != null && canForgetNetwork(key))
+        remove("sim_layer_pending_$key")
+        putString("$REVISION$key", UUID.randomUUID().toString())
+        val previous = flags(key)
+        if (!previous.appCountry && !previous.displayNamePending) removeSnapshots(key)
     }
 
     /** Only a live/pending pre-fingerprint journal requires explicit independent recovery. */
@@ -99,10 +122,10 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
 
     fun forgetLegacyAfterRecovery(subId: Int) {
         if (!hasLegacyUnboundState(subId)) return
-        prefs.edit().apply { removeLegacy(subId) }.commitOrThrow("legacy recovery acknowledgement")
+        editJournal("legacy recovery acknowledgement") { removeLegacy(subId) }
     }
 
-    private fun legacyBindings(): List<Pair<Int, String>> = prefs.all.mapNotNull { (key, value) ->
+    private fun legacyBindings(all: Map<String, *> = prefs.all): List<Pair<Int, String>> = all.mapNotNull { (key, value) ->
         if (!key.startsWith(OLD_FINGERPRINT) || value !is String || value.isBlank()) return@mapNotNull null
         key.removePrefix(OLD_FINGERPRINT).toIntOrNull()?.let { it to value }
     }
@@ -114,105 +137,82 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
     }
 
     /** Only the verified writer binds an alias. Recovery payloads stay attached to the physical card. */
-    fun bindCard(subId: Int, fingerprint: String) {
+    fun bindCard(subId: Int, fingerprint: String): String = synchronized(journalLock) {
         require(fingerprint.isNotBlank())
         check(!hasLegacyUnboundState(subId)) { "Active legacy recovery cannot be attached to a verified SIM" }
         val all = prefs.all
+        val tokenKey = "session_token_${cardKey(fingerprint)}"
+        val token = all[tokenKey] as? String ?: UUID.randomUUID().toString()
         val moved = mutableSetOf<String>()
-        val edit = prefs.edit()
-        for ((id, owner) in legacyBindings()) {
-            if (id != subId && owner != fingerprint) continue
-            if (flags(id.toString()).any) {
-                val dest = cardKey(owner)
-                check(moved.add(owner) && !flags(dest).any) { "Ambiguous recovery records for this card" }
-                for (field in FIELDS) {
-                    val to = "${field}_$dest"
-                    when (val value = all["${field}_$id"]) {
-                        is String -> edit.putString(to, value)
-                        is Int -> edit.putInt(to, value)
-                        is Boolean -> edit.putBoolean(to, value)
+        editJournal("verified SIM binding", all) {
+            for ((id, owner) in legacyBindings(all)) {
+                if (id != subId && owner != fingerprint) continue
+                if (flags(id.toString()).any) {
+                    val dest = cardKey(owner)
+                    check(moved.add(owner) && !flags(dest).any) { "Ambiguous recovery records for this card" }
+                    for (field in FIELDS) {
+                        putField("${field}_$dest", all["${field}_$id"])
+                    }
+                    if (flags(id.toString()).appCountry && snapshot(id.toString()).displayNameSource != DISPLAY_NAME_SOURCE_NONE) {
+                        putBoolean("display_name_pending_$dest", true)
                     }
                 }
-                // Old Country sessions did not record whether they wrote the display name.
-                if (flags(id.toString()).appCountry && snapshot(id.toString()).displayNameSource != DISPLAY_NAME_SOURCE_NONE) {
-                    edit.putBoolean("display_name_pending_$dest", true)
-                }
+                removeLegacy(id)
             }
-            edit.removeLegacy(id)
+            removeLegacy(subId)
+            for ((alias, owner) in all) {
+                if (alias.startsWith(BINDING) && owner == fingerprint && alias != "$BINDING$subId") remove(alias)
+            }
+            putString("$BINDING$subId", fingerprint)
+            putString(tokenKey, token)
         }
-        edit.removeLegacy(subId)
-        for ((alias, owner) in all) {
-            if (alias.startsWith(BINDING) && owner == fingerprint && alias != "$BINDING$subId") edit.remove(alias)
-        }
-        edit.putString("$BINDING$subId", fingerprint).commitOrThrow("verified SIM binding")
-    }
-
-    fun hasSimSnapshot(subId: Int) = prefs.contains("original_numeric_${suffix(subId)}")
-    fun hasCountrySnapshot(subId: Int) = prefs.contains("original_country_${suffix(subId)}")
-    fun hasDisplayNameSnapshot(subId: Int) = prefs.contains("original_display_name_${suffix(subId)}")
-
-    fun captureSimSnapshot(subId: Int, mccMnc: String, operatorName: String) {
-        if (hasSimSnapshot(subId) || !mccMnc.matches(MCC_MNC)) return
-        val key = suffix(subId)
-        prefs.edit().putString("original_numeric_$key", mccMnc).putString("original_name_$key", operatorName)
-            .commitOrThrow("SIM identity snapshot")
-    }
-
-    fun captureCountrySnapshot(subId: Int, countryIso: String) {
-        if (hasCountrySnapshot(subId) || !countryIso.matches(ISO)) return
-        prefs.edit().putString("original_country_${suffix(subId)}", countryIso.lowercase(Locale.ROOT))
-            .commitOrThrow("country snapshot")
-    }
-
-    fun captureDisplayNameSnapshot(subId: Int, displayName: String?, source: Int) {
-        if (hasDisplayNameSnapshot(subId) || displayName.isNullOrBlank()) return
-        val key = suffix(subId)
-        prefs.edit().putString("original_display_name_$key", displayName)
-            .putInt("original_display_source_$key", source).commitOrThrow("display-name snapshot")
+        token
     }
 
     fun sessionToken(subId: Int): String? = prefs.getString("session_token_${suffix(subId)}", null)
-
-    fun ensureSessionToken(subId: Int): String {
-        check(boundFingerprint(subId) != null) { "Cannot start a session without verified SIM identity" }
-        sessionToken(subId)?.let { return it }
-        val token = UUID.randomUUID().toString()
-        prefs.edit().putString("session_token_${suffix(subId)}", token).commitOrThrow("session token")
-        return token
-    }
 
     fun clearSessionToken(subId: Int, expected: String) {
         check(!flags(subId).any) { "Active recovery still owns this session" }
         if (sessionToken(subId) != expected) return
         val key = suffix(subId)
-        prefs.edit().apply { remove("session_token_$key"); removeSnapshots(key) }.commitOrThrow("session release")
+        editJournal("session release") {
+            remove("session_token_$key")
+            removeSnapshots(key)
+        }
     }
 
-    /** Call before capturing originals for an idle card to discard an interrupted preflight. */
-    fun beginCapture(subId: Int) {
-        check(!flags(subId).any)
-        prefs.edit().apply { removeSnapshots(suffix(subId)) }.commitOrThrow("new session originals")
-    }
-
-    fun markApplyPending(subId: Int, simIdentity: Boolean, appCountry: Boolean, displayNameMayChange: Boolean = false) {
-        val key = suffix(subId)
-        prefs.edit().apply {
-            if (simIdentity) putBoolean("sim_layer_pending_$key", true)
-            if (appCountry) putBoolean("country_layer_pending_$key", true)
-            if (displayNameMayChange) putBoolean("display_name_pending_$key", true)
-        }.commitOrThrow("pending mutation")
+    fun markApplyPending(subId: Int, layers: LayerSelection, originals: Snapshot?) {
+        check((originals == null) == flags(subId).any) { "Only a new session may capture originals" }
+        markPending(subId, layers.simIdentity, layers.appCountry, layers.appCountry && layers.carrierNameOverride, originals)
     }
 
     fun markRestorePending(subId: Int, simIdentity: Boolean, appCountry: Boolean) =
-        markApplyPending(subId, simIdentity, appCountry)
+        markPending(subId, simIdentity, appCountry, false, null)
 
-    fun finishApply(
-        subId: Int, simAttempted: Boolean, simSucceeded: Boolean, countryAttempted: Boolean,
-        countrySucceeded: Boolean, simSkipped: Boolean = false, countrySkipped: Boolean = false,
-        previous: Flags,
-    ) {
-        val sim = layerResult(simAttempted, simSucceeded, simSkipped)
-        val country = layerResult(countryAttempted, countrySucceeded, countrySkipped)
+    private fun markPending(subId: Int, simIdentity: Boolean, appCountry: Boolean, rename: Boolean, originals: Snapshot?) {
+        val key = suffix(subId)
+        check(sessionToken(subId) != null)
+        editJournal("pending mutation") {
+            putString("$REVISION$key", UUID.randomUUID().toString())
+            if (!flags(key).any) removeSnapshots(key)
+            if (originals != null) {
+                if (originals.hasNetwork) {
+                    putString("original_numeric_$key", originals.mccMnc)
+                    putString("original_name_$key", originals.operatorName)
+                }
+                if (originals.hasCountry) putString("original_country_$key", originals.countryIso?.lowercase(Locale.ROOT))
+                if (!originals.displayName.isNullOrBlank()) {
+                    putString("original_display_name_$key", originals.displayName)
+                    putInt("original_display_source_$key", originals.displayNameSource)
+                }
+            }
+            if (simIdentity) putBoolean("sim_layer_pending_$key", true)
+            if (appCountry) putBoolean("country_layer_pending_$key", true)
+            if (rename) putBoolean("display_name_pending_$key", true)
+        }
+    }
+
+    fun finishApply(subId: Int, previous: Flags, sim: Layer, country: Layer) {
         val displayPending = if (country == Layer.SKIPPED) previous.displayNamePending else flags(subId).displayNamePending
         resolveLayers(subId, previous, sim, country, applying = true, displayPending = displayPending)
     }
@@ -222,54 +222,59 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
             displayPending = previous.displayNamePending && !displayNameRestored)
     }
 
-    private fun layerResult(attempted: Boolean, succeeded: Boolean, skipped: Boolean) = when {
-        !attempted -> Layer.NOT_REQUESTED
-        skipped -> Layer.SKIPPED
-        succeeded -> Layer.SUCCESS
-        else -> Layer.UNCERTAIN
-    }
-
-    private fun resolveLayers(subId: Int, previous: Flags, sim: Layer, country: Layer, applying: Boolean, displayPending: Boolean) {
+    private fun resolveLayers(
+        subId: Int, previous: Flags, sim: Layer, country: Layer, applying: Boolean, displayPending: Boolean,
+    ) = editJournal("layer reconciliation") {
         val key = suffix(subId)
-        val edit = prefs.edit()
         fun resolve(layer: Layer, liveKey: String, pendingKey: String, wasPending: Boolean, wasLiveOrPending: Boolean): Boolean {
             return when (layer) {
                 Layer.SUCCESS -> {
-                    edit.putBoolean(liveKey, applying).remove(pendingKey)
+                    putBoolean(liveKey, applying).remove(pendingKey)
                     applying
                 }
-                Layer.UNCERTAIN -> { edit.putBoolean(pendingKey, true); true }
+                Layer.UNCERTAIN -> { putBoolean(pendingKey, true); true }
                 Layer.SKIPPED, Layer.NOT_REQUESTED -> {
-                    if (wasPending) edit.putBoolean(pendingKey, true) else edit.remove(pendingKey)
+                    if (wasPending) putBoolean(pendingKey, true) else remove(pendingKey)
                     wasLiveOrPending
                 }
             }
         }
         val simRemaining = resolve(sim, "sim_layer_applied_$key", "sim_layer_pending_$key", previous.simPending, previous.simIdentity)
-        if (sim == Layer.SUCCESS) edit.remove("overridden_$key")
+        if (sim == Layer.SUCCESS) remove("overridden_$key")
         val countryRemaining = resolve(country, "country_layer_applied_$key", "country_layer_pending_$key", previous.appCountryPending, previous.appCountry)
-        edit.putBoolean("display_name_pending_$key", displayPending)
-        if (!simRemaining && !countryRemaining && !displayPending) edit.removeSnapshots(key)
-        edit.commitOrThrow("layer reconciliation")
-    }
-
-    fun setFlags(subId: Int, simIdentity: Boolean? = null, appCountry: Boolean? = null, displayNamePending: Boolean? = null) {
-        val key = suffix(subId)
-        val previous = flags(subId)
-        prefs.edit().apply {
-            if (simIdentity != null) putBoolean("sim_layer_applied_$key", simIdentity).remove("sim_layer_pending_$key").remove("overridden_$key")
-            if (appCountry != null) putBoolean("country_layer_applied_$key", appCountry).remove("country_layer_pending_$key")
-            if (displayNamePending != null) putBoolean("display_name_pending_$key", displayNamePending)
-            if (!(simIdentity ?: previous.simIdentity) && !(appCountry ?: previous.appCountry) && !(displayNamePending ?: previous.displayNamePending)) removeSnapshots(key)
-        }.commitOrThrow("layer flags")
+        putBoolean("display_name_pending_$key", displayPending)
+        if (!simRemaining && !countryRemaining && !displayPending) removeSnapshots(key)
     }
 
     private fun SharedPreferences.Editor.removeSnapshots(key: String) {
         SNAPSHOTS.forEach { remove("${it}_$key") }
     }
 
-    private fun SharedPreferences.Editor.commitOrThrow(label: String) {
-        if (!commit()) throw IllegalStateException("Could not persist $label")
+    private fun SharedPreferences.Editor.putField(key: String, value: Any?) {
+        when (value) {
+            null -> remove(key)
+            is String -> putString(key, value)
+            is Int -> putInt(key, value)
+            is Boolean -> putBoolean(key, value)
+            else -> error("Unexpected recovery field type")
+        }
+    }
+
+    private fun editJournal(label: String, existing: Map<String, *>? = null, change: SharedPreferences.Editor.() -> Unit) {
+        synchronized(journalLock) {
+            val before = existing ?: prefs.all
+            val editor = prefs.edit().apply(change)
+            if (editor.commit()) return
+            // SharedPreferences publishes to memory before reporting a disk failure. Restore the
+            // previous journal before a scan or lease release can mistake that state for a receipt.
+            val after = prefs.all
+            prefs.edit(commit = true) {
+                for (key in before.keys + after.keys) {
+                    if (before[key] != after[key] && JOURNAL_PREFIXES.any(key::startsWith)) putField(key, before[key])
+                }
+            }
+            throw IllegalStateException("Could not persist $label")
+        }
     }
 
     // ---------------------------------------------------------------- choices
@@ -355,9 +360,12 @@ class OverrideStore internal constructor(private val prefs: SharedPreferences) {
         private val ISO = Regex("[A-Za-z]{2}")
 
         private const val BINDING = "bound_card_"
+        private const val REVISION = "journal_revision_"
         private const val OLD_FINGERPRINT = "sim_fingerprint_"
         private val EMPTY_SNAPSHOT = Snapshot(null, null, null, null, DISPLAY_NAME_SOURCE_NONE)
         private val SNAPSHOTS = listOf("original_numeric", "original_name", "original_country", "original_display_name", "original_display_source")
         private val FIELDS = SNAPSHOTS + listOf("sim_layer_applied", "country_layer_applied", "overridden", "sim_layer_pending", "country_layer_pending", "display_name_pending")
+        private val JOURNAL_PREFIXES = FIELDS.map { "${it}_" } + listOf(BINDING, OLD_FINGERPRINT, REVISION, "session_token_")
+        private val journalLock = Any()
     }
 }

@@ -21,9 +21,9 @@ class ServiceBindingTest {
             failure = { IllegalStateException("bind failed") },
             timeoutMillis = timeout,
         )
-        fun binder(): IBinder = Proxy.newProxyInstance(
+        fun binder(alive: () -> Boolean = { true }): IBinder = Proxy.newProxyInstance(
             IBinder::class.java.classLoader, arrayOf(IBinder::class.java)
-        ) { _, method, _ -> method.name == "isBinderAlive" } as IBinder
+        ) { _, method, _ -> method.name == "isBinderAlive" && alive() } as IBinder
     }
 
     @Test(timeout = 5_000) fun timeoutUnbindsAndLateCallbacksCannotReplaceRetry() = runBlocking {
@@ -56,6 +56,67 @@ class ServiceBindingTest {
         f.binds.last().onBindingDied(null)
         assertNull(f.binding.connectedService())
         assertEquals(f.binds, f.unbinds)
+    }
+
+    @Test(timeout = 5_000) fun cancellingScanDoesNotUnbindTheWaitingOperation() = runBlocking {
+        val fixture = Fixture()
+        val scan = async(start = CoroutineStart.UNDISPATCHED) { fixture.binding.await() }
+        val operation = async(start = CoroutineStart.UNDISPATCHED) { fixture.binding.await() }
+        scan.cancelAndJoin()
+        assertTrue(fixture.unbinds.isEmpty())
+        val binder = fixture.binder()
+        fixture.binds.single().onServiceConnected(null, binder)
+        assertSame(binder, operation.await())
+        assertSame(binder, fixture.binding.connectedService())
+        fixture.binding.release()
+        assertEquals(fixture.binds, fixture.unbinds)
+    }
+
+    @Test(timeout = 5_000) fun releaseFailsAllWaitersWithoutStartingAnotherBind() = runBlocking {
+        val fixture = Fixture()
+        val callers = List(3) {
+            async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.binding.await() } }
+        }
+        fixture.binding.release()
+        callers.forEach { assertEquals("bind failed", it.await().exceptionOrNull()?.message) }
+        assertEquals(1, fixture.binds.size)
+        assertEquals(fixture.binds, fixture.unbinds)
+    }
+
+    @Test(timeout = 5_000) fun missingCallbackTimesOutTheSharedAttemptOnlyOnce() = runBlocking {
+        val fixture = Fixture(100)
+        val callers = List(3) {
+            async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.binding.await() } }
+        }
+        callers.forEach { assertEquals("bind failed", it.await().exceptionOrNull()?.message) }
+        assertEquals(1, fixture.binds.size)
+        assertEquals(fixture.binds, fixture.unbinds)
+        fixture.binds.single().onServiceConnected(null, fixture.binder())
+        assertNull(fixture.binding.connectedService())
+    }
+
+    @Test(timeout = 5_000) fun releasedConnectionCannotBeDeliveredAfterTheCallback() = runBlocking {
+        val fixture = Fixture()
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.binding.await() } }
+        fixture.binds.single().onServiceConnected(null, fixture.binder())
+        fixture.binding.release()
+        val retry = async(start = CoroutineStart.UNDISPATCHED) { fixture.binding.await() }
+        val replacement = fixture.binder()
+        fixture.binds.last().onServiceConnected(null, replacement)
+        assertTrue(waiting.await().isFailure)
+        assertSame(replacement, retry.await())
+        assertSame(replacement, fixture.binding.connectedService())
+    }
+
+    @Test(timeout = 5_000) fun binderDeathBeforeDeliveryDoesNotRequireADisconnectCallback() = runBlocking {
+        val fixture = Fixture()
+        var alive = true
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.binding.await() } }
+        fixture.binds.single().onServiceConnected(null, fixture.binder { alive })
+        alive = false
+        assertTrue(waiting.await().isFailure)
+        assertNull(fixture.binding.connectedService())
+        assertEquals(fixture.binds, fixture.unbinds)
     }
 
     @Test fun oldOwnerReleasingDoesNotRemoveNewOwnersConnection() {

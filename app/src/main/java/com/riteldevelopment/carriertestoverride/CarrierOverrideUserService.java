@@ -147,7 +147,7 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
                     () -> TelephonyBridge.applySimOverride(subId, mccMnc, imsi, carrierName, fingerprint),
                     () -> CarrierConfigBridge.applyTransient(subId, countryIso, carrierName, overrideName, fingerprint));
             if (result.anySuccess()) {
-                result.observe(observeApply(new PlatformImsProbe(subId), before));
+                result.observe(observeApply(new PlatformImsProbe(subId, fingerprint), before));
             }
         });
     }
@@ -163,7 +163,8 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
             restoreDisplayName(result, restoreName, name, source,
                     () -> TelephonyBridge.restoreDisplayName(subId, name, source, fingerprint));
             if (result.anySuccess() && canRecoverIms(networkWasLive, sim, result.sim == Layer.SUCCESS)) {
-                result.observe(observeRecovery(new PlatformImsProbe(subId)));
+                finishRecovery(result, new PlatformImsProbe(subId, fingerprint), restoreName, name, source,
+                        () -> TelephonyBridge.readVerifiedDisplayName(subId, fingerprint));
             }
         });
     }
@@ -222,12 +223,28 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
             LayerCall writeName) {
         if (!required) return;
         result.nameConfirmed = false;
+        if (result.sim != Layer.SUCCESS && result.sim != Layer.NOT_REQUESTED) return;
         if (result.country != Layer.SUCCESS && result.country != Layer.NOT_REQUESTED) return;
         if (name == null || name.trim().isEmpty() || source < 0) {
             result.append("Display name: the original name/source was unavailable. Check this SIM’s label in Settings.");
             return;
         }
         result.nameConfirmed = result.runLayer("Display name restore failed", writeName) == Layer.SUCCESS;
+    }
+
+    static void finishRecovery(Result result, ImsRecoveryProbe probe, boolean restoreName,
+            String name, int source, TelephonyBridge.DisplayNameReader readName) {
+        result.observe(observeRecovery(probe));
+        if (!restoreName || !result.nameConfirmed) return;
+        try {
+            result.nameConfirmed = TelephonyBridge.matchesDisplayName(name, source, readName.read());
+            if (!result.nameConfirmed) {
+                result.append("Display name: the saved name and source no longer match after the observation. Retry Restore.");
+            }
+        } catch (Exception unavailable) {
+            result.nameConfirmed = false;
+            result.append("Display name: final verification failed. " + describe(unavailable));
+        }
     }
 
     static boolean canRecoverIms(boolean networkWasLive, boolean restoreWasRequested, boolean restoreSucceeded) {
@@ -302,14 +319,24 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
     interface ImsRecoveryProbe {
         boolean isRegistered() throws Exception;
         boolean isVoiceAvailable() throws Exception;
+        boolean isSelectedCard() throws Exception;
         void pause(long millis) throws InterruptedException;
     }
 
     private static final class PlatformImsProbe implements ImsRecoveryProbe {
         private final int subId;
-        PlatformImsProbe(int subId) { this.subId = subId; }
+        private final String fingerprint;
+        PlatformImsProbe(int subId, String fingerprint) {
+            this.subId = subId;
+            this.fingerprint = fingerprint;
+        }
         public boolean isRegistered() throws Exception { return TelephonyBridge.isImsRegistered(subId); }
         public boolean isVoiceAvailable() throws Exception { return TelephonyBridge.isImsVoiceAvailable(subId); }
+        public boolean isSelectedCard() throws Exception {
+            String observed = TelephonyBridge.readSimFingerprint(subId);
+            if (observed == null) throw new IllegalStateException("SIM identity unavailable");
+            return fingerprint.equals(observed);
+        }
         public void pause(long millis) throws InterruptedException { Thread.sleep(millis); }
     }
 
@@ -331,7 +358,11 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         try {
             for (int sample = 0; sample <= APPLY_WATCH_SECONDS; sample++) {
                 try {
-                    if (!probe.isRegistered()) {
+                    boolean registered = probe.isRegistered();
+                    if (!probe.isSelectedCard()) {
+                        return new Observation(Ims.UNCONFIRMED, "IMS: the selected SIM changed during the apply observation.");
+                    }
+                    if (!registered) {
                         String baseline = before == null ? " Its previous state was unavailable."
                                 : before ? " It was registered before apply." : " It was already unregistered before apply.";
                         return new Observation(Ims.UNREGISTERED, VOICE_STOPPED + "." + baseline
@@ -361,7 +392,12 @@ public final class CarrierOverrideUserService extends ICarrierOverrideService.St
         try {
             for (int sample = 0; sample <= RECOVERY_WATCH_SECONDS; sample++) {
                 try {
-                    stable = probe.isRegistered() && probe.isVoiceAvailable() ? stable + 1 : 0;
+                    boolean healthy = probe.isRegistered() && probe.isVoiceAvailable();
+                    if (!probe.isSelectedCard()) {
+                        return new Observation(Ims.UNCONFIRMED, IMS_RECOVERY_UNCONFIRMED
+                                + ": the selected SIM changed during observation.");
+                    }
+                    stable = healthy ? stable + 1 : 0;
                 } catch (InterruptedException interrupted) {
                     throw interrupted;
                 } catch (Exception unreadable) {

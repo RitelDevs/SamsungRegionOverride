@@ -108,7 +108,11 @@
     <string name="wipe_data_summary">Apaga os dados do app. Sua conta será desconectada e os dados locais serão removidos.</string>
 
     <string name="dialog_restore_without_markers_title">Nada registrado para este chip</string>
-    <string name="dialog_restore_without_markers_body">A restauração ainda usa o estado atual das opções de camada. Limpar o país dos apps remove todos os valores de teste temporários do CarrierConfig neste subId. Sem um instantâneo, reiniciar é a forma mais confiável de redefinir. Reiniciar não reativa um chip desativado; ative-o nas Configurações.</string>
+    <string name="dialog_restore_without_markers_body">Apenas o país dos apps será limpo. Todos os valores de teste temporários do CarrierConfig neste chip serão removidos, inclusive os definidos por outras ferramentas. A operadora do chip não será restaurada.</string>
+    <string name="error_recovery_changed">O registro de recuperação deste chip mudou. Confira o estado atual e tente de novo.</string>
+    <string name="forget_missing_network">Esquecer registro incompleto da operadora</string>
+    <string name="forget_missing_network_body">Primeiro, verifique por conta própria se a operadora real foi restaurada em %1$s. Só será removido o registro pendente antigo sem o MCC/MNC original. O chip não será alterado e os registros das outras camadas não serão removidos.</string>
+    <string name="result_network_record_forgotten">Registro incompleto da operadora esquecido. O chip não foi alterado.</string>
     <string name="dialog_restore_anyway">Restaurar mesmo assim</string>
     <string name="dialog_clear_all_title">Limpar todas as substituições de teste do CarrierConfig?</string>
     <string name="dialog_clear_all_body">Remove os valores de teste temporários e persistentes do CarrierConfig em sub %1$d, inclusive valores gravados por outras ferramentas. Isso não restaura a camada Rede e não pode recriar os valores de outra ferramenta.</string>
@@ -123,9 +127,8 @@
     <string name="result_disguise_ims_unregistered">Disfarce ativo: IMS não está registrado</string>
     <string name="result_disguise_active">Disfarce temporário ativo</string>
     <string name="result_restore_unconfirmed">Substituições limpas - IMS não confirmado; confira o chip nas Configurações</string>
-    <string name="result_restored">Disfarce encerrado e substituições restauradas</string>
     <string name="result_apps_refreshed">Apps de destino atualizados</string>
-    <string name="result_all_carrier_config_cleared">Todas as substituições de teste do CarrierConfig foram limpas</string>
+    <string name="result_all_carrier_config_cleared">Solicitação enviada para limpar todas as substituições de teste do CarrierConfig</string>
     <string name="error_no_sim_selected">Nenhum chip utilizável está selecionado.</string>
     <string name="error_enable_layer">Ative pelo menos uma camada.</string>
     <string name="error_network_needs_ready">A camada Rede precisa de um chip PRONTO; %1$s está %2$s.</string>
@@ -143,17 +146,16 @@
     <string name="error_read_sim_state">Não foi possível ler o estado do chip: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Não foi possível iniciar o host de instrumentação do CarrierConfig.</string>
     <string name="error_shizuku_disconnected">O Shizuku foi desconectado. Reinicie-o e tente novamente.</string>
-    <string name="error_invalid_user_service">O UserService do Shizuku retornou um binder inválido.</string>
     <string name="error_user_service_disconnected">O Carrier Override UserService foi desconectado.</string>
     <string name="error_shizuku_api">É necessário usar a Shizuku API 11 ou mais recente.</string>
     <string name="error_shizuku_denied">A permissão do Shizuku foi negada. Autorize este app novamente nos apps autorizados do Shizuku.</string>
     <string name="error_shizuku_unreachable">Não foi possível acessar o Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">Falha ao iniciar o UserService: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">A permissão do Shizuku não foi concedida. Nada foi alterado.</string>
     <string name="error_sim_changed">Este subId agora pertence a outro chip. O instantâneo antigo não foi gravado no novo chip.</string>
     <string name="error_sim_identity_unavailable">Não foi possível verificar a impressão digital do chip. Reinicie ou reinsira o chip original antes de usar os dados de restauração salvos.</string>
     <string name="error_sim_identity_unbound">Não foi possível verificar o SIM original deste registro. Recupere-o por outros meios antes de esquecer o registro.</string>
     <string name="error_real_sim_identity_unavailable">Não foi possível salvar o MCC/MNC real do chip, por isso a camada Rede não foi aplicada. Aguarde o chip terminar de carregar ou reinicie.</string>
+    <string name="error_network_snapshot_missing">O MCC/MNC original deste chip não foi salvo. Nada foi restaurado. Verifique o chip nas Configurações e reinicie o celular se necessário.</string>
 
     <string name="notification_unknown_region">uma região desconhecida</string>
     <string name="notification_title">Fingindo ser de %1$s</string>
@@ -177,7 +179,6 @@
     <string name="unverified_sim">Verifique este SIM antes de usar a identidade salva.</string>
     <string name="notification_check_sim">Conferir os ajustes salvos para %1$s</string>
     <string name="operation_in_progress">Outra operação está em andamento. Tente novamente quando ela terminar.</string>
-    <string name="wrong_card_session">O ajuste salvo pertence a outro SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Restaurar o país dos apps em %1$s?</string>
     <string name="forget_legacy">Esquecer o registro de recuperação antigo</string>

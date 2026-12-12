@@ -48,16 +48,6 @@ class OverrideNotifier(context: Context) {
     private val manager = NotificationManagerCompat.from(appContext)
 
     /**
-     * What was last posted for each subId.
-     *
-     * The caller re-reads the SIMs seven times over about five seconds after every operation, so
-     * without this every apply would post the same notification seven times over. Re-posting is not
-     * merely wasteful: it re-triggers the heads-up, so the user would get the same banner repeatedly
-     * for one action.
-     */
-    // Each scan and notifier update, including the protected completion path, shares scanLock.
-
-    /**
      * Brings the notifications in line with what the SIMs actually report.
      *
      * Takes the whole scan rather than one subscription, so a SIM that stopped being disguised — or was
@@ -65,7 +55,9 @@ class OverrideNotifier(context: Context) {
      * describing an override that is no longer there.
      */
     fun scanAndSync(scan: () -> SimScan): SimScan = synchronized(scanLock) {
-        scan().also { result -> if (result is SimScan.Success) sync(result.sims) }
+        scan().also { result ->
+            if (result is SimScan.Success) notificationCall("sync") { sync(result.sims) }
+        }
     }
 
     private fun sync(sims: List<SimInfo>) {
@@ -77,36 +69,34 @@ class OverrideNotifier(context: Context) {
         // and would otherwise sit on the shade forever after the last SIM was restored.
         val active = activeIds()
         active.filterNot { it in liveIds }.forEach { subId ->
-            manager.cancel(NOTIFICATION_TAG, subId)
+            notificationCall("cancel") { manager.cancel(NOTIFICATION_TAG, subId) }
             posted.remove(subId)
         }
         // A notice that is live but no longer on the shade has to be posted again, not deduplicated
         // against what this object last sent. Forgetting it here is what lets that happen.
         posted.keys.retainAll(active.toSet())
 
-        if (live.isEmpty()) return
-        if (!canPost()) {
-            // The one failure here that is otherwise completely invisible: everything succeeds, no
-            // exception is thrown, and the user simply never learns their phone is disguised. Worth a
-            // line in the log, and the screen asks for the permission when this is why.
-            Log.w(
-                TAG,
-                "Not posting for ${live.size} disguised SIM(s): " +
-                    "enabled=${manager.areNotificationsEnabled()}, granted=${permissionGranted()}",
-            )
-            return
-        }
+        if (live.isEmpty() || !canPost()) return
         ensureChannel()
         live.forEach { sim ->
-            val fingerprint = fingerprint(sim)
-            if (posted[sim.subId] == fingerprint) return@forEach
-            post(sim)
-            posted[sim.subId] = fingerprint
+            notificationCall("post") {
+                posted.postIfChanged(sim.subId, fingerprint(sim)) { post(sim) }
+            }
         }
     }
 
-    /** Whether the app may post at all — false until the user grants notifications on API 33 and up. */
-    fun canPost(): Boolean = manager.areNotificationsEnabled() && permissionGranted()
+    private inline fun <T> notificationCall(operation: String, call: () -> T): T? = try {
+        call()
+    } catch (failure: RuntimeException) {
+        Log.w(TAG, "Notification $operation failed", failure)
+        null
+    }
+
+    fun canPost(): Boolean = notificationCall("availability check") {
+        permissionGranted() && manager.areNotificationsEnabled()
+    } == true
+
+    fun needsPermissionPrompt(): Boolean = notificationCall("permission check") { !permissionGranted() } == true
 
     private fun permissionGranted(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -119,7 +109,7 @@ class OverrideNotifier(context: Context) {
      */
     private fun fingerprint(sim: SimInfo): String = listOf(
         sim.slotIndex,
-        sim.cardFingerprint, sim.needsVerification, sim.flags.uncertain, sim.flags.displayNamePending,
+        sim.cardFingerprint, sim.recoveryRevision, sim.needsVerification, sim.flags.uncertain, sim.flags.displayNamePending,
         sim.operatorNumeric,
         sim.operatorName,
         sim.countryIso,
@@ -168,8 +158,7 @@ class OverrideNotifier(context: Context) {
             )
             .build()
 
-        runCatching { manager.notify(NOTIFICATION_TAG, sim.subId, notification) }
-            .onFailure { Log.w(TAG, "notify failed for sub ${sim.subId}", it) }
+        manager.notify(NOTIFICATION_TAG, sim.subId, notification)
     }
 
     /** Which switches are in force, so the reader knows whether calls are at risk without opening the app. */
@@ -207,6 +196,7 @@ class OverrideNotifier(context: Context) {
         val subId = sim.subId
         val intent = Intent(appContext, MainActivity::class.java)
             .setAction(if (restore) MainActivity.ACTION_RESTORE else MainActivity.ACTION_VIEW_SIM)
+            .setIdentifier(sim.recoveryRevision)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(MainActivity.EXTRA_SUB_ID, subId)
             .putExtra(MainActivity.EXTRA_CARD, sim.cardFingerprint)
@@ -262,10 +252,9 @@ class OverrideNotifier(context: Context) {
             enableVibration(false)
             setShowBadge(false)
         }
-        runCatching {
-            appContext.getSystemService(NotificationManager::class.java)
-                ?.createNotificationChannel(channel)
-        }.onSuccess { channelReady = true }
+        val system = checkNotNull(appContext.getSystemService(NotificationManager::class.java))
+        system.createNotificationChannel(channel)
+        channelReady = true
     }
 
     private companion object {
@@ -294,4 +283,11 @@ class OverrideNotifier(context: Context) {
          */
         const val ACCENT_COLOR = 0xFF2F8C9E.toInt()
     }
+}
+
+internal inline fun MutableMap<Int, String>.postIfChanged(subId: Int, signature: String, deliver: () -> Unit) {
+    if (this[subId] == signature) return
+    remove(subId)
+    deliver()
+    this[subId] = signature
 }

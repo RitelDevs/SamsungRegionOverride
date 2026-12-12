@@ -107,7 +107,11 @@
     <string name="wipe_data_summary">Uygulama verilerini siler. Oturumunuz kapanır ve yerel veriler kaldırılır.</string>
 
     <string name="dialog_restore_without_markers_title">Bu SIM için kayıt yok</string>
-    <string name="dialog_restore_without_markers_body">Yine de geri yüklemek, katman anahtarlarını mevcut hâliyle kullanır. Uygulama ülkesini temizlemek, bu subId üzerindeki tüm geçici CarrierConfig test değerlerini kaldırır. Anlık görüntü yoksa yeniden başlatma daha güvenilir bir sıfırlamadır. Yeniden başlatma devre dışı SIM’i etkinleştirmez; Ayarlardan etkinleştirin.</string>
+    <string name="dialog_restore_without_markers_body">Yalnızca uygulama ülkesi temizlenir. Diğer araçların ayarladığı değerler de dâhil olmak üzere bu SIM’deki tüm geçici CarrierConfig test değerleri kaldırılır. SIM operatörü geri yüklenmez.</string>
+    <string name="error_recovery_changed">Bu SIM’in kurtarma kaydı değişti. Mevcut durumu kontrol edip tekrar deneyin.</string>
+    <string name="forget_missing_network">Eksik operatör kaydını sil</string>
+    <string name="forget_missing_network_body">Önce %1$s için gerçek operatörün geri yüklendiğini kendiniz doğrulayın. Yalnızca orijinal MCC/MNC değeri olmayan ve geri yüklenmeyi bekleyen eski kayıt silinir. SIM değiştirilmez ve diğer katmanların kayıtları silinmez.</string>
+    <string name="result_network_record_forgotten">Eksik operatör kaydı silindi. SIM değiştirilmedi.</string>
     <string name="dialog_restore_anyway">Yine de geri yükle</string>
     <string name="dialog_clear_all_title">Tüm CarrierConfig test geçersiz kılmaları temizlensin mi?</string>
     <string name="dialog_clear_all_body">Diğer araçların yazdığı değerler dâhil, sub %1$d üzerindeki geçici ve kalıcı CarrierConfig test değerlerini kaldırır. Ağ katmanını geri yüklemez ve başka bir aracın değerlerini yeniden oluşturamaz.</string>
@@ -122,9 +126,8 @@
     <string name="result_disguise_ims_unregistered">Maskeleme etkin — IMS kayıtlı değil</string>
     <string name="result_disguise_active">Geçici maskeleme etkin</string>
     <string name="result_restore_unconfirmed">Geçersiz kılmalar temizlendi — IMS doğrulanmadı; Ayarlardan SIM’i kontrol edin</string>
-    <string name="result_restored">Maskeleme sona erdi ve geçersiz kılmalar geri yüklendi</string>
     <string name="result_apps_refreshed">Hedef uygulamalar yenilendi</string>
-    <string name="result_all_carrier_config_cleared">Tüm CarrierConfig test geçersiz kılmaları temizlendi</string>
+    <string name="result_all_carrier_config_cleared">Tüm CarrierConfig test geçersiz kılmalarını temizleme isteği gönderildi</string>
     <string name="error_no_sim_selected">Kullanılabilir bir SIM seçilmedi.</string>
     <string name="error_enable_layer">En az bir katmanı etkinleştirin.</string>
     <string name="error_network_needs_ready">Ağ katmanı için HAZIR bir SIM gerekir; %1$s şu durumda: %2$s.</string>
@@ -142,17 +145,16 @@
     <string name="error_read_sim_state">SIM durumu okunamadı: %1$s: %2$s</string>
     <string name="error_instrumentation_host">CarrierConfig enstrümantasyon ana bilgisayarı başlatılamadı.</string>
     <string name="error_shizuku_disconnected">Shizuku bağlantısı kesildi. Yeniden başlatıp tekrar deneyin.</string>
-    <string name="error_invalid_user_service">Shizuku UserService geçersiz bir Binder döndürdü.</string>
     <string name="error_user_service_disconnected">Carrier Override UserService bağlantısı kesildi.</string>
     <string name="error_shizuku_api">Shizuku API 11 veya üzeri gerekir.</string>
     <string name="error_shizuku_denied">Shizuku izni reddedildi. Shizuku\'nun yetkili uygulamalarında bu uygulamaya yeniden izin verin.</string>
     <string name="error_shizuku_unreachable">Shizuku\'ya erişilemedi: %1$s: %2$s</string>
-    <string name="error_user_service_start">UserService başlatılamadı: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Shizuku izni verilmedi. Hiçbir şey değiştirilmedi.</string>
     <string name="error_sim_changed">Bu subId artık farklı bir SIM\'e ait. Eski anlık görüntüsü yeni karta yazılmadı.</string>
     <string name="error_sim_identity_unavailable">SIM parmak izi doğrulanamadı. Kayıtlı geri yükleme verilerini kullanmadan önce yeniden başlatın veya asıl SIM\'i yeniden takın.</string>
     <string name="error_sim_identity_unbound">Bu kaydın asıl SIM kartı doğrulanamadı. Kaydı silmeden önce asıl SIM kartı başka bir yolla kurtarın.</string>
     <string name="error_real_sim_identity_unavailable">SIM\'in gerçek MCC/MNC değeri kaydedilemediği için Ağ katmanı uygulanmadı. SIM\'in yüklenmesini bekleyin veya yeniden başlatın.</string>
+    <string name="error_network_snapshot_missing">Bu SIM için orijinal MCC/MNC değeri kaydedilmemiş. Hiçbir ayar geri yüklenmedi. Ayarlar bölümünden SIM\'i kontrol edin ve gerekirse telefonu yeniden başlatın.</string>
 
     <string name="notification_unknown_region">bilinmeyen bir bölge</string>
     <string name="notification_title">%1$s gibi görünüyor</string>
@@ -176,7 +178,6 @@
     <string name="unverified_sim">Kayıtlı kimliğini kullanmadan önce bu SIM kartı doğrulayın.</string>
     <string name="notification_check_sim">%1$s için kayıtlı geçersiz kılmaları kontrol et</string>
     <string name="operation_in_progress">Başka bir işlem sürüyor. Tamamlandığında tekrar deneyin.</string>
-    <string name="wrong_card_session">Kayıtlı ayar başka bir SIM karta ait.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">%1$s için uygulama ülkesi geri yüklensin mi?</string>
     <string name="forget_legacy">Eski kurtarma kaydını sil</string>

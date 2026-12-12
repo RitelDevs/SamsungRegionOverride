@@ -6,8 +6,13 @@ import android.os.RemoteException
 import android.telephony.TelephonyManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.riteldevelopment.carriertestoverride.ICarrierOverrideService
+import com.riteldevelopment.carriertestoverride.R
 import java.util.UUID
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -32,6 +37,8 @@ class OverrideSessionIntegrationTest {
     private var operator = "Original network"
     private var iso = "us"
     private var label = "Work"
+    private var failNotification = false
+    private var cancelAtHost = false
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Before fun setup() {
@@ -53,19 +60,34 @@ class OverrideSessionIntegrationTest {
                 SimScan.Success(listOf(card()), 1)
             },
             connectService = { service },
-            attachCountryHost = { events += "host" },
+            attachCountryHost = {
+                events += "host"
+                if (cancelAtHost) currentCoroutineContext().cancel()
+            },
             io = Dispatchers.Unconfined,
-            afterTelephonyChange = { changes += store.flags(id) },
+            afterTelephonyChange = {
+                changes += store.flags(id)
+                if (failNotification) throw IllegalStateException("Failed to post notification")
+            },
         )
     }
 
-    private fun card() = SimInfo(0, id, TelephonyManager.SIM_STATE_READY, numeric, operator, iso,
-        store.flags(id), store.snapshot(id), isDefaultData = true, cardFingerprint = fingerprint)
+    private fun card(): SimInfo {
+        val saved = store.viewCard(id, fingerprint)
+        return SimInfo(0, id, TelephonyManager.SIM_STATE_READY, numeric, operator, iso,
+            saved.flags, saved.snapshot, isDefaultData = true, cardFingerprint = fingerprint,
+            recoveryRevision = saved.revision, incompleteNetworkRecord = saved.incompleteNetworkRecord)
+    }
 
     private inner class RecordingService : ICarrierOverrideService.Default() {
         var acquireFailure = ""
         var countryUnavailable = ""
         var simulateLostReply = false
+        var loseAcquireReply = false
+        var loseReleaseReply = false
+        var changeCardDuringProbe = false
+        var observedCard = fingerprint
+        var probes = 0
         var applyReply: Array<String>? = null
         var restoreReply: Array<String>? = null
         var lease: String? = null
@@ -74,8 +96,12 @@ class OverrideSessionIntegrationTest {
         var restoreSnapshot: OverrideStore.Snapshot? = null
         var restoreArguments: List<Boolean>? = null
 
-        override fun readSimFingerprint(subId: Int): String = fingerprint
-        override fun inspectRuntime() = "runtime fixture"
+        override fun readSimFingerprint(subId: Int): String = observedCard
+        override fun inspectRuntime(): String {
+            probes++
+            if (changeCardDuringProbe) observedCard = "replacement"
+            return "runtime fixture"
+        }
         override fun readDisplayName(subId: Int): Array<String> {
             events += "read name"
             return arrayOf(label, "2")
@@ -90,14 +116,24 @@ class OverrideSessionIntegrationTest {
             if (acquireFailure.isNotEmpty()) return acquireFailure
             if (lease != null) assertEquals(lease, token)
             lease = token
+            if (loseAcquireReply) throw RemoteException("lost acquire reply")
             return ""
         }
         override fun releaseSession(subId: Int, expectedFingerprint: String, token: String): String {
             events += "release"
-            assertEquals(lease, token)
             assertFalse(store.flags(subId).any)
-            lease = null
+            if (loseReleaseReply) throw RemoteException("lost release reply")
+            if (lease == token) lease = null
             return ""
+        }
+
+        override fun clearAllVerified(subId: Int, expectedFingerprint: String, token: String): Array<String> {
+            events += "clear all"
+            assertEquals(lease, token)
+            assertEquals(fingerprint, expectedFingerprint)
+            assertTrue(store.flags(subId).appCountryPending)
+            assertNull(store.snapshot(subId).countryIso)
+            return wire("CLEAR_ALL", "NOT_REQUESTED", "SUCCESS")
         }
 
         override fun applyVerified(subId: Int, expectedFingerprint: String, token: String,
@@ -197,8 +233,11 @@ class OverrideSessionIntegrationTest {
 
     @Test fun ownershipDenialComesBeforeCaptureAndWrites() = runBlocking {
         service.acquireFailure = "Another installation owns the session"
+        service.lease = "another-owner"
         val failure = runCatching { repository.apply(card(), target, both) {} }.exceptionOrNull()
         assertTrue(failure is OverrideException)
+        assertEquals("another-owner", service.lease)
+        assertNull(store.sessionToken(id))
         assertFalse(events.contains("scan"))
         assertFalse(events.contains("read name"))
         assertFalse(events.contains("apply"))
@@ -217,16 +256,163 @@ class OverrideSessionIntegrationTest {
         assertNull(service.lease)
     }
 
-    @Test fun restoreWithoutMarkersPassesBothRequestsAndHonorsProvenSkips() = runBlocking {
-        // The service ordering test independently checks that a missing Network original skips Country.
-        service.restoreReply = wire("RESTORE", "SKIPPED", "SKIPPED")
-        val result = repository.restore(card(), true, true) {}
-        assertTrue(result.isError)
-        assertEquals(listOf(false, true, true, false), service.restoreArguments)
-        assertNull(service.restoreSnapshot!!.mccMnc)
-        assertNull(service.restoreSnapshot!!.countryIso)
-        assertTrue(service.restoreFlags!!.simPending && service.restoreFlags!!.appCountryPending)
+    @Test fun restoreWithoutNetworkOriginalNeverJournalsOrClearsCountry() = runBlocking {
+        val failure = runCatching { repository.restore(card(), true, true) {} }.exceptionOrNull()
+        assertEquals(R.string.error_network_snapshot_missing, (failure as OverrideException).messageRes)
+        assertNull(service.restoreFlags)
+        assertEquals(0, service.probes)
         assertFalse(changes.single().any)
         assertNull(service.lease)
+        reopenRepository()
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+    }
+
+    @Test fun markerlessCountryRestoreNeverWarmsAnInterruptedPreflightValue() = runBlocking {
+        val token = store.bindCard(id, fingerprint)
+        service.lease = token
+        assertTrue(prefs.edit().putString("original_country_card_$fingerprint", "kr").commit())
+        reopenRepository()
+        assertFalse(repository.restore(card(), false, true) {}.isError)
+        assertNull(service.restoreSnapshot!!.countryIso)
+        assertEquals(listOf(false, false, true, false), service.restoreArguments)
+        assertFalse(store.flags(id).any)
+        assertNull(service.lease)
+    }
+
+    @Test fun changeDuringProbeLeavesNoJournalOrWrite() = runBlocking {
+        service.changeCardDuringProbe = true
+        val failure = runCatching { repository.apply(card(), target, both) {} }.exceptionOrNull()
+        assertEquals(R.string.error_sim_changed, (failure as OverrideException).messageRes)
+        assertNull(service.applyFlags)
+        assertFalse(changes.single().any)
+        assertNull(store.sessionToken(id))
+    }
+
+    @Test fun lostAcquisitionAndReleaseRepliesKeepTheRetryTokenAndFirstError() = runBlocking {
+        service.loseAcquireReply = true
+        service.loseReleaseReply = true
+        val failure = runCatching { repository.apply(card(), target, network) {} }.exceptionOrNull()
+        assertEquals("lost acquire reply", failure?.message)
+        assertEquals("lost release reply", failure?.suppressed?.single()?.message)
+        val token = service.lease
+        assertNotNull(token)
+        assertEquals(token, store.sessionToken(id))
+        assertFalse(store.viewCard(id, null).needsVerification)
+        assertFalse(events.contains("apply"))
+        service.loseAcquireReply = false
+        service.loseReleaseReply = false
+        reopenRepository()
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        assertEquals(token, service.lease)
+    }
+
+    @Test fun staleConfirmationCannotStartAnotherOperationAfterACommittedChange() = runBlocking {
+        val stale = card()
+        assertFalse(repository.apply(stale, target, network) {}.isError)
+        val token = service.lease
+        val failure = runCatching { repository.apply(stale, target, network) {} }.exceptionOrNull()
+        assertTrue(failure is OverrideException)
+        assertEquals(1, events.count { it == "apply" })
+        assertEquals(token, service.lease)
+        assertTrue(store.flags(id).simIdentity)
+    }
+
+    @Test fun identicalNewSessionRejectsThePreviousSessionsConfirmation() = runBlocking {
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        val stale = card()
+        assertFalse(repository.restore(stale, true, false) {}.isError)
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        reopenRepository()
+        val second = card()
+        assertEquals(stale.flags, second.flags)
+        assertEquals(stale.original, second.original)
+        assertNotEquals(stale.recoveryRevision, second.recoveryRevision)
+        assertNotEquals(service.lease, second.recoveryRevision)
+        val failure = runCatching { repository.restore(stale, true, false) {} }.exceptionOrNull()
+        assertEquals(R.string.error_recovery_changed, (failure as OverrideException).messageRes)
+        assertEquals(1, events.count { it == "restore" })
+        assertEquals(second, card())
+    }
+
+    @Test fun failedReleasePreservesTheConfirmedRestoreReceiptAndRetriesOnlyCleanup() = runBlocking {
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        val token = service.lease
+        service.loseReleaseReply = true
+        val result = repository.restore(card(), true, false) {}
+        assertTrue(result.releaseUnconfirmed)
+        assertFalse(result.isError)
+        assertEquals(1, result.receipt!!.succeededCount())
+        assertEquals(1, events.count { it == "restore" })
+        assertEquals(2, events.count { it == "release" })
+        assertFalse(store.flags(id).any)
+        assertEquals(token, store.sessionToken(id))
+        service.loseReleaseReply = false
+        reopenRepository()
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        assertEquals(token, service.lease)
+    }
+
+    @Test fun acknowledgingAnIncompleteOldOperatorRecordLeavesOtherLayersAndDoesNotWrite() = runBlocking {
+        val token = store.bindCard(id, fingerprint)
+        service.lease = token
+        val key = "card_$fingerprint"
+        assertTrue(prefs.edit().putBoolean("sim_layer_pending_$key", true)
+            .putBoolean("country_layer_applied_$key", true).putBoolean("display_name_pending_$key", true)
+            .putString("original_country_$key", "us").putString("original_display_name_$key", label)
+            .putInt("original_display_source_$key", 2).commit())
+        val incomplete = card()
+        assertTrue(incomplete.incompleteNetworkRecord)
+        assertFalse(repository.forgetIncompleteNetwork(incomplete) {}.isError)
+        assertEquals(listOf("acquire", "scan"), events)
+        reopenRepository()
+        assertFalse(card().incompleteNetworkRecord)
+        assertEquals(OverrideStore.Flags(false, true, displayNamePending = true), card().flags)
+        assertEquals("us", card().original.countryIso)
+        assertEquals(label, card().original.displayName)
+        assertEquals(token, service.lease)
+        assertFalse(repository.restore(card(), false, true) {}.isError)
+        assertNull(service.lease)
+    }
+
+    @Test fun cancellationWhileConnectingNeverEntersRunningOrWrites() = runBlocking {
+        cancelAtHost = true
+        val stages = mutableListOf<OverrideRepository.Stage>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { repository.apply(card(), target, both, stages::add) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(listOf(OverrideRepository.Stage.HOST), stages)
+        assertEquals(listOf("host"), events)
+        assertNull(store.sessionToken(id))
+        assertFalse(store.flags(id).any)
+    }
+
+    @Test fun notificationFailureCannotReplaceSuccessfulReceipt() = runBlocking {
+        failNotification = true
+        assertFalse(repository.apply(card(), target, network) {}.isError)
+        assertTrue(store.flags(id).simIdentity)
+        assertFalse(repository.restore(card(), true, false) {}.isError)
+        assertFalse(store.flags(id).any)
+        assertNull(service.lease)
+    }
+
+    @Test fun advancedClearKeepsOneLeaseAndStopsWhenLabelNeedsRetry() = runBlocking {
+        val country = LayerSelection(false, true, true)
+        assertFalse(repository.apply(card(), target, country) {}.isError)
+        val token = service.lease
+        service.restoreReply = wire("RESTORE", "NOT_REQUESTED", "SUCCESS", name = false)
+        assertTrue(repository.clearAllCarrierConfig(card()) {}.isError)
+        assertEquals(token, service.lease)
+        assertEquals(OverrideStore.Flags(false, false, displayNamePending = true), store.flags(id))
+        assertFalse(events.contains("clear all"))
+        reopenRepository()
+        events.clear()
+        service.restoreReply = null
+        service.probes = 0
+        assertFalse(repository.clearAllCarrierConfig(card()) {}.isError)
+        assertEquals(listOf(false, false, false, true), service.restoreArguments)
+        assertEquals(listOf("host", "acquire", "scan", "country capability", "restore", "clear all", "release"), events)
+        assertEquals(1, service.probes)
+        assertNull(service.lease)
+        assertFalse(store.flags(id).any)
     }
 }

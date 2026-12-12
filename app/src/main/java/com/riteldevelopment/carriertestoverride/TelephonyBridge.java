@@ -2,6 +2,8 @@ package com.riteldevelopment.carriertestoverride;
 
 import android.os.IBinder;
 import android.os.Process;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -53,7 +55,7 @@ final class TelephonyBridge {
         } catch (Exception failure) {
             throw new OperationReport.BeforeWriteException("SIM operator apply could not start", failure);
         }
-        requireFingerprint(subId, expectedFingerprint);
+        requireReadyCard(subId, expectedFingerprint);
         invoke(method, telephony, buildCarrierOverrideArguments(
                 method, subId, numeric, testImsi, name, name));
         verifyOperator(numeric, name, () -> readSimOperator(subId), () -> readOperatorName(subId),
@@ -77,7 +79,7 @@ final class TelephonyBridge {
         } catch (Exception failure) {
             throw new OperationReport.BeforeWriteException("Saved SIM operator could not be restored", failure);
         }
-        requireFingerprint(subId, expectedFingerprint);
+        requireReadyCard(subId, expectedFingerprint);
         invoke(method, telephony, buildCarrierOverrideArguments(
                 method, subId, numeric, null, null, name));
         verifyOperator(numeric, name, () -> readSimOperator(subId), () -> readOperatorName(subId),
@@ -131,7 +133,18 @@ final class TelephonyBridge {
      *         the caller stores nothing and restore later skips the name entirely.
      */
     static String[] readDisplayName(int subId) throws Exception {
+        return displayName(activeSubscriptionInfo(subId));
+    }
+
+    static String[] readVerifiedDisplayName(int subId, String expectedFingerprint) throws Exception {
         Object info = activeSubscriptionInfo(subId);
+        if (!expectedFingerprint.equals(simFingerprint(info))) {
+            throw new IllegalStateException("The selected SIM changed or is unavailable during display name verification");
+        }
+        return displayName(info);
+    }
+
+    private static String[] displayName(Object info) throws Exception {
         if (info == null) {
             return null;
         }
@@ -162,9 +175,27 @@ final class TelephonyBridge {
         throw new OperationReport.BeforeWriteException("The selected SIM changed or is unavailable");
     }
 
+    private static void requireReadyCard(int subId, String expected) throws OperationReport.BeforeWriteException {
+        int state;
+        try {
+            int slot = SubscriptionManager.getSlotIndex(subId);
+            state = slot < 0 ? TelephonyManager.SIM_STATE_UNKNOWN : defaultManager().getSimState(slot);
+        } catch (Exception unavailable) {
+            throw new OperationReport.BeforeWriteException("Cannot check SIM readiness before writing", unavailable);
+        }
+        requireReadyState(state);
+        requireFingerprint(subId, expected);
+    }
+
+    static void requireReadyState(int state) throws OperationReport.BeforeWriteException {
+        if (state != TelephonyManager.SIM_STATE_READY) {
+            throw new OperationReport.BeforeWriteException("SIM operator was not changed: the selected SIM is not READY");
+        }
+    }
+
     private static void verifySameCardAfterWrite(int subId, String expected) throws Exception {
         if (!expected.equals(readSimFingerprint(subId))) {
-            throw new IllegalStateException("SIM identity changed before the write could be verified");
+            throw new IllegalStateException("SIM identity changed or became unavailable during verification");
         }
     }
 
@@ -173,7 +204,10 @@ final class TelephonyBridge {
      * SIM that happened to inherit the same subId. The raw ICCID never leaves this method.
      */
     static String readSimFingerprint(int subId) throws Exception {
-        Object info = activeSubscriptionInfo(subId);
+        return simFingerprint(activeSubscriptionInfo(subId));
+    }
+
+    private static String simFingerprint(Object info) throws Exception {
         if (info == null) {
             return null;
         }
@@ -236,8 +270,11 @@ final class TelephonyBridge {
     static String restoreDisplayName(int subId, String name, int source, String expectedFingerprint)
             throws Exception {
         requireValidSubId(subId);
-        if (name == null || name.trim().isEmpty() || source == DISPLAY_NAME_SOURCE_NONE) {
+        if (name == null || name.trim().isEmpty() || source < 0) {
             throw new OperationReport.BeforeWriteException("The original display name or its source is unavailable");
+        }
+        if (matchesDisplayName(name, source, readVerifiedDisplayName(subId, expectedFingerprint))) {
+            return "Display name: the saved name and source already match.";
         }
         Class<?> iface = Class.forName(SUB_INTERFACE_NAME);
         Method setter;
@@ -249,19 +286,22 @@ final class TelephonyBridge {
         Object proxy = getProxy("isub", SUB_INTERFACE_NAME);
         requireFingerprint(subId, expectedFingerprint);
         Object updateCount = invokeForResult(setter, proxy, new Object[]{name, subId, source});
-        verifyDisplayName(name, source, updateCount, () -> readDisplayName(subId), Thread::sleep);
-        verifySameCardAfterWrite(subId, expectedFingerprint);
+        verifyDisplayName(name, source, updateCount,
+                () -> readVerifiedDisplayName(subId, expectedFingerprint), Thread::sleep);
         return "Display name: verified " + name + " (source=" + source + ")";
     }
 
     interface DisplayNameReader { String[] read() throws Exception; }
 
+    static boolean matchesDisplayName(String name, int source, String[] observed) {
+        return observed != null && observed.length == 2 && name.equals(observed[0])
+                && Integer.toString(source).equals(observed[1]);
+    }
+
     static void verifyDisplayName(String name, int source, Object changed, DisplayNameReader reader,
             Pause pause) throws Exception {
         for (int sample = 0; sample <= READBACK_RETRIES; sample++) {
-            String[] observed = reader.read();
-            if (observed != null && observed.length == 2 && name.equals(observed[0])
-                    && Integer.toString(source).equals(observed[1])) return;
+            if (matchesDisplayName(name, source, reader.read())) return;
             if (sample < READBACK_RETRIES) pause.sleep(READBACK_INTERVAL_MILLIS);
         }
         throw new IllegalStateException("Display name/source could not be verified after setter returned " + changed);
@@ -312,11 +352,14 @@ final class TelephonyBridge {
         return readOperatorProperty(subId, "getSimOperatorName");
     }
 
-    private static String readOperatorProperty(int subId, String property) throws Exception {
+    private static TelephonyManager defaultManager() throws Exception {
         Class<?> manager = Class.forName("android.telephony.TelephonyManager");
-        Object instance = invokeForResult(manager.getMethod("getDefault"), null, new Object[0]);
-        return (String) invokeForResult(manager.getMethod(property, int.class),
-                instance, new Object[]{subId});
+        return (TelephonyManager) invokeForResult(manager.getMethod("getDefault"), null, new Object[0]);
+    }
+
+    private static String readOperatorProperty(int subId, String property) throws Exception {
+        return (String) invokeForResult(TelephonyManager.class.getMethod(property, int.class),
+                defaultManager(), new Object[]{subId});
     }
 
     interface OperatorReader { String read() throws Exception; }

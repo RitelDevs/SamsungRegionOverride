@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.riteldevelopment.carriertestoverride.R
 import com.riteldevelopment.carriertestoverride.data.TargetApp
+import com.riteldevelopment.carriertestoverride.data.matchingTargets
 import com.riteldevelopment.carriertestoverride.ui.DialogRequest
-import java.util.Locale
 
 /** The icon column width, shared by the picker rows and the panel rows so the two lists line up. */
 val AppIconSize = 28.dp
@@ -60,8 +61,8 @@ val AppIconSize = 28.dp
  * placeholder's own alpha is driven by the same value, so the two never both show at full strength.
  */
 @Composable
-fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
-    val icon = rememberAppIcon(packageName)
+fun AppIcon(app: TargetApp, modifier: Modifier = Modifier) {
+    val icon = rememberAppIcon(app.packageName, app.installed)
     val shape = MaterialTheme.shapes.small
     val loaded by animateFloatAsState(
         targetValue = if (icon == null) 0f else 1f,
@@ -109,18 +110,8 @@ fun TargetAppPickerDialog(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    val results = remember(query, request.available) {
-        if (query.isBlank()) {
-            request.available
-        } else {
-            val needle = query.lowercase(Locale.ROOT)
-            request.available.filter {
-                it.label.lowercase(Locale.ROOT).contains(needle) ||
-                    it.packageName.lowercase(Locale.ROOT).contains(needle)
-            }
-        }
-    }
+    var query by rememberSaveable { mutableStateOf("") }
+    val results = remember(query, request.available) { request.available.matchingTargets(query) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -251,7 +242,7 @@ private fun AppPickerRow(
     ListItem(
         checked = checked,
         onCheckedChange = { onToggle() },
-        leadingContent = { AppIcon(app.packageName) },
+        leadingContent = { AppIcon(app) },
         supportingContent = {
             Text(
                 text = if (app.installed) app.packageName else {

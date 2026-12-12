@@ -108,7 +108,11 @@
     <string name="wipe_data_summary">Efface les données de l’application. Vous serez déconnecté et les données locales seront supprimées.</string>
 
     <string name="dialog_restore_without_markers_title">Aucun enregistrement pour cette SIM</string>
-    <string name="dialog_restore_without_markers_body">La restauration utilise tout de même l’état actuel des interrupteurs de couche. Effacer le pays des applications supprime toutes les valeurs de test CarrierConfig temporaires de ce subId. En l’absence de sauvegarde, le redémarrage est la réinitialisation la plus fiable. Le redémarrage ne réactive pas une SIM désactivée ; activez-la dans les paramètres.</string>
+    <string name="dialog_restore_without_markers_body">Seul le pays des applications sera effacé. Toutes les valeurs de test temporaires de CarrierConfig sur cette SIM seront supprimées, y compris celles définies par d’autres outils. L’opérateur SIM ne sera pas restauré.</string>
+    <string name="error_recovery_changed">L’enregistrement de restauration de cette SIM a changé. Vérifiez son état actuel et réessayez.</string>
+    <string name="forget_missing_network">Oublier l’enregistrement incomplet de l’opérateur</string>
+    <string name="forget_missing_network_body">Vérifiez d’abord vous-même que l’opérateur réel a été rétabli sur %1$s. Seul l’ancien enregistrement en attente de restauration sans MCC/MNC d’origine sera supprimé. La SIM et les enregistrements des autres couches resteront inchangés.</string>
+    <string name="result_network_record_forgotten">L’enregistrement incomplet de l’opérateur a été oublié. La SIM n’a pas été modifiée.</string>
     <string name="dialog_restore_anyway">Restaurer quand même</string>
     <string name="dialog_clear_all_title">Effacer toutes les substitutions de test CarrierConfig ?</string>
     <string name="dialog_clear_all_body">Supprime les valeurs de test CarrierConfig temporaires et persistantes sur sub %1$d, y compris celles écrites par d’autres outils. Cette action ne restaure pas la couche Réseau et ne peut pas reconstruire les valeurs d’un autre outil.</string>
@@ -123,9 +127,8 @@
     <string name="result_disguise_ims_unregistered">Déguisement actif - IMS n’est pas enregistré</string>
     <string name="result_disguise_active">Déguisement temporaire actif</string>
     <string name="result_restore_unconfirmed">Substitutions effacées - IMS non confirmé ; vérifiez la SIM dans les paramètres</string>
-    <string name="result_restored">Déguisement terminé et substitutions restaurées</string>
     <string name="result_apps_refreshed">Applications cibles actualisées</string>
-    <string name="result_all_carrier_config_cleared">Toutes les substitutions de test CarrierConfig ont été effacées</string>
+    <string name="result_all_carrier_config_cleared">Demande d’effacement de toutes les substitutions de test CarrierConfig envoyée</string>
     <string name="error_no_sim_selected">Aucune SIM utilisable n’est sélectionnée.</string>
     <string name="error_enable_layer">Activez au moins une couche.</string>
     <string name="error_network_needs_ready">La couche Réseau nécessite une SIM PRÊTE ; %1$s est %2$s.</string>
@@ -143,17 +146,16 @@
     <string name="error_read_sim_state">Impossible de lire l’état de la SIM : %1$s : %2$s</string>
     <string name="error_instrumentation_host">Impossible de démarrer l’hôte d’instrumentation CarrierConfig.</string>
     <string name="error_shizuku_disconnected">Shizuku s’est déconnecté. Redémarrez-le et réessayez.</string>
-    <string name="error_invalid_user_service">Le UserService Shizuku a renvoyé un binder non valide.</string>
     <string name="error_user_service_disconnected">Le Carrier Override UserService s’est déconnecté.</string>
     <string name="error_shizuku_api">Shizuku API 11 ou version ultérieure est requis.</string>
     <string name="error_shizuku_denied">L’autorisation Shizuku a été refusée. Autorisez de nouveau cette application dans les applications autorisées de Shizuku.</string>
     <string name="error_shizuku_unreachable">Impossible de joindre Shizuku : %1$s : %2$s</string>
-    <string name="error_user_service_start">Échec du démarrage de UserService : %1$s : %2$s</string>
     <string name="error_shizuku_not_granted">L’autorisation Shizuku n’a pas été accordée. Aucune modification n’a été effectuée.</string>
     <string name="error_sim_changed">Ce subId appartient maintenant à une autre SIM. Son ancienne sauvegarde n’a pas été écrite sur la nouvelle carte.</string>
     <string name="error_sim_identity_unavailable">L’empreinte de la SIM n’a pas pu être vérifiée. Redémarrez ou réinsérez la SIM d’origine avant d’utiliser les données de restauration enregistrées.</string>
     <string name="error_sim_identity_unbound">La SIM d’origine de cet enregistrement n’a pas pu être vérifiée. Rétablissez-la par vos propres moyens avant d’oublier l’enregistrement.</string>
     <string name="error_real_sim_identity_unavailable">Le véritable MCC/MNC de la SIM n’a pas pu être enregistré ; la couche Réseau n’a donc pas été appliquée. Attendez la fin du chargement de la SIM ou redémarrez.</string>
+    <string name="error_network_snapshot_missing">Le MCC/MNC d’origine de cette SIM n’a pas été enregistré. Rien n’a été restauré. Vérifiez la SIM dans les paramètres et redémarrez le téléphone si nécessaire.</string>
 
     <string name="notification_unknown_region">une région inconnue</string>
     <string name="notification_title">Déguisement en %1$s</string>
@@ -177,7 +179,6 @@
     <string name="unverified_sim">Vérifiez cette SIM avant d’utiliser son identité enregistrée.</string>
     <string name="notification_check_sim">Vérifier les réglages enregistrés pour %1$s</string>
     <string name="operation_in_progress">Une autre opération est en cours. Réessayez une fois celle-ci terminée.</string>
-    <string name="wrong_card_session">Le réglage enregistré appartient à une autre SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Restaurer le pays des applications sur %1$s ?</string>
     <string name="forget_legacy">Oublier l’ancien enregistrement de restauration</string>

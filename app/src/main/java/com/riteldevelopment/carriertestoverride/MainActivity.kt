@@ -10,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riteldevelopment.carriertestoverride.ui.OverrideActions
 import com.riteldevelopment.carriertestoverride.ui.OverrideScreen
@@ -37,14 +36,16 @@ class MainActivity : ComponentActivity() {
         // Called before super.onCreate so the decor is laid out edge to edge from the first frame.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             CarrierOverrideTheme {
-                val state by viewModel.state.collectAsStateWithLifecycle()
+                val state = viewModel.state.collectAsStateWithLifecycle().value
+                val selectedSim = state.selectedSim
                 // Driven by state rather than by a lifecycle callback: the first time this matters is
                 // usually an apply made with the screen already open, and no resume follows that.
-                LaunchedEffect(state.notificationPromptDue) {
-                    if (!state.notificationPromptDue) return@LaunchedEffect
+                val canPrompt = state.notificationPromptDue && !state.isBusy && state.dialog == null
+                LaunchedEffect(canPrompt) {
+                    if (!canPrompt) return@LaunchedEffect
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
                     viewModel.markNotificationPromptShown()
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -62,9 +63,9 @@ class MainActivity : ComponentActivity() {
                         onCarrierNameOverrideChange = viewModel::setCarrierNameOverride,
                         onWipeModeChange = viewModel::setWipeMode,
                         onRelaunchChange = viewModel::setRelaunchApps,
-                        onApply = viewModel::requestApply,
-                        onRestore = viewModel::requestRestore,
-                        onClearAll = viewModel::requestClearAll,
+                        onApply = { viewModel.requestApply(selectedSim) },
+                        onRestore = { viewModel.requestRestore(selectedSim) },
+                        onClearAll = { viewModel.requestClearAll(selectedSim) },
                         onRefreshApps = viewModel::requestRefreshApps,
                         onRescan = viewModel::refreshSims,
                         onCancel = viewModel::cancelOperation,
@@ -81,8 +82,8 @@ class MainActivity : ComponentActivity() {
                         onConfirmClearAll = viewModel::confirmClearAll,
                         onConfirmWipeData = viewModel::confirmWipeData,
                         onConfirmDialog = viewModel::confirmDialog,
-                        onVerifySim = viewModel::verifySim,
-                        onForgetLegacy = viewModel::requestForgetLegacy,
+                        onVerifySim = { viewModel.verifySim(selectedSim) },
+                        onForgetLegacy = { viewModel.requestForgetLegacy(selectedSim) },
                         onDismissNotice = viewModel::dismissNotice,
                     ),
                 )
@@ -118,12 +119,13 @@ class MainActivity : ComponentActivity() {
         // MainActivity is the exported launcher. An arbitrary app can send it an explicit intent;
         // only the non-exported alias used by our immutable PendingIntent may request a restore.
         val incoming = intent ?: return
+        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val component = incoming.component ?: return
         val restore = NotificationRestoreContract.accepts(incoming.action, component.packageName, component.className, packageName)
         if (!restore && !NotificationRestoreContract.views(incoming.action, component.packageName, component.className, packageName)) return
         val subId = incoming.getIntExtra(EXTRA_SUB_ID, -1)
         incoming.action = Intent.ACTION_MAIN
-        viewModel.openNotification(subId, restore, incoming.getStringExtra(EXTRA_CARD))
+        viewModel.openNotification(subId, restore, incoming.getStringExtra(EXTRA_CARD), incoming.identifier)
     }
 
     companion object {

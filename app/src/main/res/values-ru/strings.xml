@@ -109,7 +109,11 @@
     <string name="wipe_data_summary">Удаляет данные приложения. Вы выйдете из учётной записи, а локальные данные будут удалены.</string>
 
     <string name="dialog_restore_without_markers_title">Для этой SIM нет записей</string>
-    <string name="dialog_restore_without_markers_body">Восстановление всё равно использует текущее положение переключателей слоёв. Очистка страны для приложений удалит все временные тестовые значения CarrierConfig для этой subId. Без снимка перезагрузка обеспечивает более надёжный сброс. Перезагрузка не включает отключённую SIM; включите её в настройках.</string>
+    <string name="dialog_restore_without_markers_body">Будет сброшена только страна для приложений. Все временные тестовые значения CarrierConfig для этой SIM-карты будут удалены, включая заданные другими инструментами. Оператор SIM-карты не будет восстановлен.</string>
+    <string name="error_recovery_changed">Запись восстановления для этой SIM-карты изменилась. Проверьте текущее состояние и повторите попытку.</string>
+    <string name="forget_missing_network">Удалить неполную запись об операторе</string>
+    <string name="forget_missing_network_body">Сначала самостоятельно убедитесь, что на %1$s восстановлен настоящий оператор. Будет удалена только старая запись об ожидающем восстановлении без исходного MCC/MNC. SIM-карта и записи других слоёв останутся без изменений.</string>
+    <string name="result_network_record_forgotten">Неполная запись об операторе удалена. SIM-карта не изменена.</string>
     <string name="dialog_restore_anyway">Всё равно восстановить</string>
     <string name="dialog_clear_all_title">Удалить все тестовые подмены CarrierConfig?</string>
     <string name="dialog_clear_all_body">Удаляет временные и постоянные тестовые значения CarrierConfig на sub %1$d, включая записанные другими инструментами. Слой сети не восстанавливается; значения другого инструмента нельзя воссоздать.</string>
@@ -124,9 +128,8 @@
     <string name="result_disguise_ims_unregistered">Подмена активна — IMS не зарегистрирован</string>
     <string name="result_disguise_active">Временная подмена активна</string>
     <string name="result_restore_unconfirmed">Подмены удалены — IMS не подтверждён; проверьте SIM в настройках</string>
-    <string name="result_restored">Подмена завершена, исходные значения восстановлены</string>
     <string name="result_apps_refreshed">Целевые приложения обновлены</string>
-    <string name="result_all_carrier_config_cleared">Все тестовые подмены CarrierConfig удалены</string>
+    <string name="result_all_carrier_config_cleared">Отправлен запрос на удаление всех тестовых подмен CarrierConfig</string>
     <string name="error_no_sim_selected">Подходящая SIM не выбрана.</string>
     <string name="error_enable_layer">Включите хотя бы один слой.</string>
     <string name="error_network_needs_ready">Для слоя сети нужна ГОТОВАЯ SIM; %1$s: %2$s.</string>
@@ -144,17 +147,16 @@
     <string name="error_read_sim_state">Не удалось прочитать состояние SIM: %1$s: %2$s</string>
     <string name="error_instrumentation_host">Не удалось запустить узел инструментирования CarrierConfig.</string>
     <string name="error_shizuku_disconnected">Shizuku отключился. Перезапустите его и повторите попытку.</string>
-    <string name="error_invalid_user_service">Shizuku UserService вернул недействительный Binder.</string>
     <string name="error_user_service_disconnected">Carrier Override UserService отключился.</string>
     <string name="error_shizuku_api">Требуется Shizuku API 11 или новее.</string>
     <string name="error_shizuku_denied">Разрешение Shizuku отклонено. Снова разрешите это приложение в списке авторизованных приложений Shizuku.</string>
     <string name="error_shizuku_unreachable">Не удалось связаться с Shizuku: %1$s: %2$s</string>
-    <string name="error_user_service_start">Не удалось запустить UserService: %1$s: %2$s</string>
     <string name="error_shizuku_not_granted">Разрешение Shizuku не предоставлено. Ничего не изменено.</string>
     <string name="error_sim_changed">Эта subId теперь принадлежит другой SIM. Старый снимок не был записан на новую карту.</string>
     <string name="error_sim_identity_unavailable">Не удалось проверить отпечаток SIM. Перезагрузите устройство или снова вставьте исходную SIM перед использованием сохранённых данных восстановления.</string>
     <string name="error_sim_identity_unbound">Не удалось подтвердить исходную SIM для этой записи. Восстановите её самостоятельно перед удалением записи.</string>
     <string name="error_real_sim_identity_unavailable">Не удалось сохранить реальный MCC/MNC SIM, поэтому слой сети не был применён. Дождитесь полной загрузки SIM или перезагрузите устройство.</string>
+    <string name="error_network_snapshot_missing">Исходный MCC/MNC этой SIM-карты не сохранён. Восстановление не выполнялось. Проверьте SIM-карту в настройках и при необходимости перезагрузите телефон.</string>
 
     <string name="notification_unknown_region">неизвестный регион</string>
     <string name="notification_title">Подмена на %1$s</string>
@@ -178,7 +180,6 @@
     <string name="unverified_sim">Проверьте эту SIM перед использованием сохранённых данных о ней.</string>
     <string name="notification_check_sim">Проверить сохранённые переопределения для %1$s</string>
     <string name="operation_in_progress">Выполняется другая операция. Повторите попытку после её завершения.</string>
-    <string name="wrong_card_session">Сохранённое переопределение относится к другой SIM.</string>
     <string name="result_for_sim">%1$s · %2$s</string>
     <string name="dialog_restore_country_title">Восстановить страну приложений на %1$s?</string>
     <string name="forget_legacy">Удалить старую запись восстановления</string>

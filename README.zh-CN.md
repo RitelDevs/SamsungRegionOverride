@@ -8,9 +8,12 @@
 在已测试的 Galaxy 上，应用和恢复期间移动数据都保持可用。如果系统之后触发 IMS 重连，
 “SIM 运营商”层仍可能影响通话或短信，因此建议短时间使用，并在用完后及时恢复。
 
-[下载最新版签名 APK](https://github.com/Ritel-T/SamsungRegionOverride/releases/latest)
+[最新稳定版 APK](https://github.com/RitelDevs/SamsungRegionOverride/releases/latest) | [4.1.0 下载及发布说明](https://github.com/RitelDevs/SamsungRegionOverride/releases/tag/v4.1.0)
 
 本指南对应当前源码。查阅已安装 APK 的具体行为时，请按版本号查看对应的发布记录。[更新日志](CHANGELOG.md)
+
+> **从 4.0.x 升级：**请先在旧版中恢复所有生效或待恢复的会话，再直接覆盖安装。不要卸载应用或清除数据。
+> 如果旧版未能保存可核验的 SIM 卡指纹，4.1.0 无法自动恢复该会话。
 
 > **从 3.x 升级：**4.0 使用新的 Android 包名 `com.ritelt.regionoverride`，会与 3.x 并存，
 > 而不是覆盖安装。卸载旧版前，请先在旧版中结束所有伪装。恢复快照、历史选择和 Shizuku
@@ -71,7 +74,7 @@
 
 ## 快速使用
 
-1. 从 [Releases](https://github.com/Ritel-T/SamsungRegionOverride/releases/latest) 安装 APK。
+1. 从 [Releases](https://github.com/RitelDevs/SamsungRegionOverride/releases/latest) 安装 APK。
 2. 启动 Shizuku，并向 Samsung Region Override 授权。
 3. 选择承载移动数据的 SIM，再选择目标国家和运营商。
 4. 只开启目标应用需要的层。
@@ -82,7 +85,9 @@
 关闭某一层只会影响下一次应用，**不会清除当前覆盖**；如果该层已经生效，必须点击恢复按钮
 才能清除。
 
-**使用“应用国家/地区”前**，请确认其他工具是否也在管理这张 SIM 的 CarrierConfig。普通恢复会清除该订阅的全部临时 CarrierConfig 测试覆盖，包括其他工具设置的值。Android 提供的是合并后的有效配置，应用无法从中重建其他工具的覆盖。高级“清除全部”还会清除持久测试覆盖。
+**使用“应用国家/地区”前**，请确认其他工具是否也在管理这张 SIM 的 CarrierConfig。普通恢复会清除该订阅的全部临时 CarrierConfig 测试覆盖，包括其他工具设置的值。Android 提供的是合并后的有效配置，应用无法从中重建其他工具的覆盖。高级“清除全部”还会请求清除持久测试覆盖。应用能核实临时回执消失，但不能独立确认持久配置已从存储中删除。
+
+等待 Shizuku 授权、服务连接或宿主连接时可以取消。进入执行阶段后，请等待结果，不要清除应用数据或卸载应用。
 
 ## 应该开启哪一层？
 
@@ -98,7 +103,7 @@
 
 ## 在任何界面恢复
 
-允许通知后，每张涉及的 SIM 都有独立提醒和恢复操作。点通知正文可打开对应 SIM。已确认生效时显示真实和伪装身份，写入中断时会提示检查待恢复记录。Android 16 及更高版本允许本应用使用实时更新时，系统可以将通知提升为状态栏国旗胶囊。
+允许通知后，每张涉及的 SIM 都有独立提醒和恢复操作。点通知正文可打开对应 SIM。已确认生效时显示真实和伪装身份，写入中断时会提示检查待恢复记录。换卡或开始新一轮操作后，旧通知和旧确认框不能替你确认新记录，请重新检查所选 SIM。Android 16 及更高版本允许本应用使用实时更新时，系统可以将通知提升为状态栏国旗胶囊。
 
 <p align="center">
   <img src="docs/images/live-status-chip.png" width="420"
@@ -149,12 +154,14 @@
 4. 在该历史实验中，先恢复真实身份，再受控地切换 UICC，IMS 才恢复。
 
 因此当前版本会先应用“应用国家/地区”、再应用“SIM 运营商”；恢复时先还原 SIM 运营商、再清除
-应用国家/地区。如果本次会话改写了 SIM 显示名称，恢复操作还会核对原名及其来源。应用会在 15 秒内观察 IMS 注册和语音能力，读取失败会将连续样本数清零，末尾连续三次正常才确认观察结果。观察中断则提示恢复未确认。应用不会自动停用或切换 SIM/UICC。请实测呼入、呼出及双向音频，并在 Android
+应用国家/地区。应用会在 15 秒内观察同一张卡的 IMS 注册和语音能力，读取失败会将连续样本数清零，末尾连续三次正常才确认观察结果。换卡或观察中断时不会确认恢复。如果本次会话改写了 SIM 显示名称，观察结束后还会复查原名及其来源；只有名称未恢复时，重试不会重写已恢复的两层。应用不会自动停用或切换 SIM/UICC。请实测呼入、呼出及双向音频，并在 Android
 系统设置中检查 SIM 和移动通信服务；必要时，在恢复真实身份后手动重新启用 SIM。4.0.0 可能留下
 持久停用的 UICC，单靠重启不会重新启用它。当前恢复流程并未解决所有 IMS 注册问题。
 
-[issue #3](https://github.com/Ritel-T/SamsungRegionOverride/issues/3) 和
-[issue #4](https://github.com/Ritel-T/SamsungRegionOverride/issues/4) 中的 IMS 问题涉及上述全局
+**没有原始 MCC/MNC 时**，应用不会尝试恢复 SIM 运营商，也不会接着清除国家配置。若只需清除未记录的临时国家配置，请关闭“SIM 运营商”、保留“应用国家/地区”，再阅读并确认清除范围。若旧版留下缺少原值、且从未标记为已生效的运营商待恢复记录，只有在自行核实原卡已恢复后，才能选择“忘记缺少原值的运营商记录”。这一步不修改 SIM，其他层和名称的恢复记录仍保留。
+
+[issue #3](https://github.com/RitelDevs/SamsungRegionOverride/issues/3) 和
+[issue #4](https://github.com/RitelDevs/SamsungRegionOverride/issues/4) 中的 IMS 问题涉及上述全局
 SIM 运营商伪装限制。如果仅“应用国家/地区”就能满足目标应用，保持“SIM 运营商”关闭可以减少
 这类问题的触发机会，但不保证通信始终正常。应用后的 IMS 观察反映的是当时状态，后续重连仍可能
 出现变化。
@@ -170,7 +177,7 @@ SIM 运营商伪装限制。如果仅“应用国家/地区”就能满足目标
 - **应用国家/地区：**shell 宿主将 `READ_PHONE_STATE` 和 `MODIFY_PHONE_STATE` 临时委托给本次 instrumentation。instrumentation 确认授权后，以应用包身份调用 `CarrierConfigManager.overrideConfig`。Android 17 也使用这条委托路径。
 - **顺序：**两层一起使用时，Country 的异步重载完成后才写 Network；恢复时反向处理，让真实
   运营商先回来，再允许国家配置重载触发重连。
-- **恢复状态：**每次会话第一次写入前保存所需的原值，并同步记录可能需要撤销的写入。旧记录未保存国家 ISO 时，恢复会跳过原国家缓存预热。每层分别报告成功、跳过或可能已生效。结果未确认时保留恢复入口。
+- **恢复状态：**首次写入前，在同一次同步提交中保存原值和待恢复标记。只有预检令牌的旧数据不作为恢复快照。旧记录未保存国家 ISO 时，恢复会跳过原国家缓存预热。每层分别报告成功、跳过或可能已生效。结果未确认时保留恢复入口。
 - **SIM 安全：**新伪装要求读取单向 card 指纹以绑定恢复快照；原始 ICCID 不离开 shell 服务，Android
   重用订阅 id 时也不会把上一张卡的内容误写到新卡。
 
@@ -213,6 +220,9 @@ Git。每个 GitHub Release 会同时公布签名 APK、APK SHA-256 和签名证
 
 `connectedDebugAndroidTest` 结束时会卸载应用，从而删除恢复所需的快照。存在生效或 pending 的
 伪装时，不要在该设备上运行它。
+
+[双卡真机验收记录](docs/recovery-validation-2026-12-11.md)列出了 Android 17 上仅开启“应用国家/地区”时，
+应用前、生效后和恢复后的系统读数，以及 IMS 检查无法验证的项目。
 
 ## 已知限制
 

@@ -1,27 +1,44 @@
 package com.riteldevelopment.carriertestoverride.ui
 
-/**
- * Keeps an explicit SIM choice stable while telephony is temporarily rebuilding its subscription list.
- *
- * A UICC cycle can make an explicitly selected subscription disappear for one or more scans. Falling
- * back during that gap loses the user's intent permanently, so an explicit selection is retained even
- * while no current card matches it. The UI then has no selected card and privileged actions stay
- * disabled until either the subscription returns or the user deliberately chooses another one.
- *
- * Automatic selections are different. Android 17 can enumerate a dual-SIM phone in stages, exposing the
- * first card before the data subscription. Treating that first fallback as explicit pins the wrong SIM
- * when the second scan arrives. Until the user makes a choice, every scan may promote the visible data
- * SIM; without one, the current visible fallback is kept so harmless list reordering does not move it.
- */
-internal fun resolveSelectedSubIdAfterScan(
-    currentSelectedSubId: Int,
-    scannedSubIds: List<Int>,
-    defaultDataSubId: Int,
-    selectionIsExplicit: Boolean,
-): Int {
-    if (selectionIsExplicit && currentSelectedSubId >= 0) return currentSelectedSubId
-    return defaultDataSubId.takeIf { it in scannedSubIds }
-        ?: currentSelectedSubId.takeIf { it in scannedSubIds }
-        ?: scannedSubIds.firstOrNull()
-        ?: -1
+import com.riteldevelopment.carriertestoverride.R
+import com.riteldevelopment.carriertestoverride.data.SimInfo
+
+internal data class SimSelection(
+    val subId: Int = -1,
+    private val explicit: Boolean = false,
+    private val fingerprint: String? = null,
+) {
+    constructor(sim: SimInfo) : this(sim.subId, true, sim.cardFingerprint)
+
+    fun pinForAction(sim: SimInfo): SimSelection =
+        if (explicit && subId == sim.subId && sim.cardFingerprint == null) this else SimSelection(sim)
+
+    fun afterScan(sims: List<SimInfo>): SimSelection {
+        if (!explicit) {
+            val preferred = sims.firstOrNull { it.isDefaultData }
+                ?: sims.firstOrNull { it.subId == subId }
+                ?: sims.firstOrNull()
+            return SimSelection(preferred?.subId ?: -1)
+        }
+        if (fingerprint != null) {
+            sims.singleOrNull { it.cardFingerprint == fingerprint }?.let { return SimSelection(it) }
+        }
+        val sameId = sims.singleOrNull { it.subId == subId } ?: return this
+        if (sameId.cardFingerprint == null) return this
+        return if (fingerprint == null) SimSelection(sameId) else copy(subId = -1)
+    }
+}
+
+internal fun OverrideUiState.simActionError(expected: SimInfo): Int? {
+    val current = selectedSim ?: return R.string.error_sim_removed
+    return when {
+        current.subId != expected.subId || current.slotIndex != expected.slotIndex -> R.string.error_sim_removed
+        current.cardFingerprint == null && expected.cardFingerprint != null -> R.string.unverified_sim
+        current.cardFingerprint != expected.cardFingerprint -> R.string.error_sim_changed
+        current.needsVerification != expected.needsVerification || current.legacyRecovery != expected.legacyRecovery -> R.string.unverified_sim
+        current.flags != expected.flags || current.original != expected.original ||
+            current.recoveryRevision != expected.recoveryRevision ||
+            current.incompleteNetworkRecord != expected.incompleteNetworkRecord -> R.string.error_recovery_changed
+        else -> null
+    }
 }

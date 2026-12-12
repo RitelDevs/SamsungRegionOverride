@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -36,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -157,56 +161,21 @@ fun TargetAppsPanel(
                         )
                     }
 
-                    apps.forEachIndexed { index, app ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                                color = scheme.outlineVariant,
-                            )
-                        }
-                        ListItem(
-                            supportingContent = when {
-                                !app.installed -> { { Text(stringResource(R.string.badge_absent)) } }
-                                apps.count { it.label == app.label } > 1 -> { { Text(app.packageName) } }
-                                else -> null
-                            },
-                            leadingContent = { AppIcon(app.packageName) },
-                            trailingContent = {
-                                ElasticFilledTonalButton(
-                                    onClick = { onRun(app) },
-                                    enabled = enabled && app.installed,
-                                ) {
-                                    AnimatedContent(
-                                        targetState = relaunch,
-                                        transitionSpec = {
-                                            (fadeIn(animationSpec = motion.fastEffectsSpec()) togetherWith
-                                                fadeOut(animationSpec = motion.fastEffectsSpec()))
-                                                .using(
-                                                    SizeTransform(clip = false) { _, _ ->
-                                                        motion.fastSpatialSpec()
-                                                    }
-                                                )
-                                        },
-                                        contentAlignment = Alignment.Center,
-                                        label = "targetAppActionLabel",
-                                    ) { openAfterward ->
-                                        Text(
-                                            stringResource(
-                                                if (openAfterward) R.string.target_app_stop_open
-                                                else R.string.target_app_force_stop
-                                            )
-                                        )
-                                    }
-                                }
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        ) {
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyLargeEmphasized,
-                                color = if (app.installed) scheme.onSurface else scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    val labelCounts = remember(apps) { apps.groupingBy(TargetApp::labelKey).eachCount() }
+                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                        itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    color = scheme.outlineVariant,
+                                )
+                            }
+                            TargetAppRow(
+                                app = app,
+                                duplicateLabel = labelCounts.getValue(app.labelKey) > 1,
+                                relaunch = relaunch,
+                                enabled = enabled,
+                                onRun = onRun,
                             )
                         }
                     }
@@ -287,6 +256,56 @@ fun TargetAppsPanel(
 }
 
 @Composable
+private fun TargetAppRow(
+    app: TargetApp,
+    duplicateLabel: Boolean,
+    relaunch: Boolean,
+    enabled: Boolean,
+    onRun: (TargetApp) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val detail = when {
+        duplicateLabel && !app.installed -> stringResource(R.string.target_app_not_installed, app.packageName)
+        duplicateLabel -> app.packageName
+        !app.installed -> stringResource(R.string.badge_absent)
+        else -> null
+    }
+    ListItem(
+        supportingContent = if (detail == null) null else { { Text(detail) } },
+        leadingContent = { AppIcon(app) },
+        trailingContent = {
+            ElasticFilledTonalButton(
+                onClick = { onRun(app) },
+                enabled = enabled && app.installed,
+            ) {
+                AnimatedContent(
+                    targetState = relaunch,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = motion.fastEffectsSpec()) togetherWith
+                            fadeOut(animationSpec = motion.fastEffectsSpec()))
+                            .using(SizeTransform(clip = false) { _, _ -> motion.fastSpatialSpec() })
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "targetAppActionLabel",
+                ) { openAfterward ->
+                    Text(stringResource(if (openAfterward) R.string.target_app_stop_open else R.string.target_app_force_stop))
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    ) {
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.bodyLargeEmphasized,
+            color = if (app.installed) scheme.onSurface else scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun TargetAppIconStack(apps: List<TargetApp>) {
     val visible = apps.take(3)
     if (visible.isEmpty()) {
@@ -305,7 +324,7 @@ private fun TargetAppIconStack(apps: List<TargetApp>) {
     Box(modifier = Modifier.width(AppIconSize + 12.dp * (visible.size - 1))) {
         visible.forEachIndexed { index, app ->
             AppIcon(
-                packageName = app.packageName,
+                app = app,
                 modifier = Modifier.offset(x = 12.dp * index),
             )
         }
